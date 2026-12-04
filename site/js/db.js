@@ -14,6 +14,8 @@ function erro(e) {
   if (/Password should be at least/i.test(m)) return new Error('A senha precisa ter pelo menos 6 caracteres.');
   if (/Email not confirmed/i.test(m)) return new Error('Cadastro ainda não confirmado. Peça à coordenação para desativar a confirmação por e-mail no Supabase.');
   if (/row-level security|permission denied|violates row-level/i.test(m)) return new Error('Você não tem permissão para fazer isso.');
+  if (/perfis_permissao_nome_key/i.test(m)) return new Error('Já existe um perfil de permissão com esse nome.');
+  if (/membros_perfil_permissao_id_fkey/i.test(m)) return new Error('Este perfil está em uso por alguém da equipe. Troque o perfil dessas pessoas antes de excluir.');
   return new Error(m.replace(/^.*?ERROR:\s*/, ''));
 }
 const ok = ({ data, error }) => { if (error) throw erro(error); return data; };
@@ -71,11 +73,20 @@ function supabaseDB() {
     async testarWebhook(areaId) { return ok(await (await c()).rpc('testar_webhook', { p_area: areaId })); },
 
     async membros() { return ok(await (await c()).from('membros').select('*')); },
-    async definirMembro(perfilId, areaId, funcao) {
+    // perfil (tpl) = id do perfil de permissão; extras/removidas = ajustes só desta pessoa nesta área
+    async definirMembro(perfilId, areaId, tpl, extras = [], removidas = []) {
       const s = await c();
-      if (!funcao) return ok(await s.from('membros').delete().eq('perfil_id', perfilId).eq('area_id', areaId));
-      return ok(await s.from('membros').upsert({ perfil_id: perfilId, area_id: areaId, funcao }));
+      if (!tpl) return ok(await s.from('membros').delete().eq('perfil_id', perfilId).eq('area_id', areaId));
+      return ok(await s.from('membros').upsert({ perfil_id: perfilId, area_id: areaId, perfil_permissao_id: tpl, extras, removidas }));
     },
+    async excluirMembro(id) { return ok(await (await c()).rpc('excluir_membro', { p: id })); },
+    async permPerfis() { return ok(await (await c()).from('perfis_permissao').select('*').order('ordem').order('nome')); },
+    async salvarPermPerfil(t) {
+      const s = await c(), d = { nome: t.nome, descricao: t.descricao || '', permissoes: t.permissoes || [] };
+      if (t.id) return ok(await s.from('perfis_permissao').update(d).eq('id', t.id).select().single());
+      return ok(await s.from('perfis_permissao').insert(d).select().single());
+    },
+    async excluirPermPerfil(id) { return ok(await (await c()).from('perfis_permissao').delete().eq('id', id)); },
 
     async cursos() { return ok(await (await c()).from('cursos').select('*').order('nome')); },
     async salvarCurso(cu) { return ok(await (await c()).from('cursos').upsert(cu).select().single()); },
@@ -286,6 +297,13 @@ function demoDB() {
   const programa = (area) => coord() || ['SUPERVISOR', 'INSTRUTOR'].includes(funcao(area));
   const areaCurso = (id) => (D.cursos.find(c => c.id === id) || {}).area_id;
   const exige = (cond) => { if (!cond) throw new Error('Você não tem permissão para fazer isso.'); };
+  const TPL_PADRAO = [
+    { id: 'SUPERVISOR', codigo: 'SUPERVISOR', nome: 'Supervisor', descricao: 'Gestão da área: turmas, cursos, anúncios, relatórios e equipe.', ordem: 1,
+      permissoes: ['agenda.ver', 'turmas.programar', 'turmas.gerir_area', 'aula.conduzir', 'anuncios.postar', 'conteudo.ver', 'cursos.editar', 'anuncios.gerir', 'relatorios.area', 'equipe.gerir', 'equipe.aprovar', 'ro.ver'] },
+    { id: 'INSTRUTOR', codigo: 'INSTRUTOR', nome: 'Instrutor', descricao: 'Programa e conduz as próprias turmas; vê o material e as avaliações.', ordem: 2, permissoes: ['agenda.ver', 'turmas.programar', 'aula.conduzir', 'anuncios.postar', 'conteudo.ver'] },
+    { id: 'ESTAGIARIO', codigo: 'ESTAGIARIO', nome: 'Estagiário', descricao: 'Acompanha a agenda e ajuda nas turmas em que é auxiliar.', ordem: 3, permissoes: ['agenda.ver', 'aula.conduzir', 'anuncios.postar', 'conteudo.ver'] },
+  ];
+  const tplsDemo = () => (D.perm_perfis = D.perm_perfis || JSON.parse(JSON.stringify(TPL_PADRAO)));
   const conduz = (t) => !!t && (gere(areaCurso(t.curso_id)) || (!!eu() && (t.instrutor_id === D.eu || (t.auxiliar_id && t.auxiliar_id === D.eu))));
   const turmaDe = (id) => D.turmas.find(x => x.id === id);
   const hs = (str) => { let x = 2166136261; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
@@ -348,11 +366,32 @@ function demoDB() {
       D.areas_discord = D.areas_discord.filter(x => x.area_id !== id).concat({ area_id: id, webhook_url: d.webhook_url || null, cargo_id: d.cargo_id || null }); return true;
     }),
     testarWebhook: (id) => op(() => { exige(gere(id)); const w = D.areas_discord.find(x => x.area_id === id); if (!w || !w.webhook_url) throw new Error('Salve o webhook antes de testar.'); D.postagens.push({ area: id, conteudo: 'teste', em: agora() }); return { ok: true }; }),
-    membros: () => op(() => (eu() ? D.membros : [])),
-    definirMembro: (pid, area, f) => op(() => {
+    // demonstração: perfis de permissão simplificados (as regras completas valem no banco de verdade)
+    membros: () => op(() => (eu() ? D.membros.map(m => ({ extras: [], removidas: [], ...m, perfil_permissao_id: m.perfil_permissao_id || m.funcao })) : [])),
+    permPerfis: () => op(() => (eu() ? tplsDemo() : [])),
+    salvarPermPerfil: (t) => op(() => {
+      exige(coord()); const l = tplsDemo(); if (l.some(x => x.nome.toLowerCase() === String(t.nome).trim().toLowerCase() && x.id !== t.id)) throw new Error('Já existe um perfil de permissão com esse nome.');
+      if (t.id) { const x = l.find(y => y.id === t.id); Object.assign(x, { nome: t.nome, descricao: t.descricao || '', permissoes: t.permissoes || [] }); return x; }
+      const n = { id: uuid(), codigo: null, nome: t.nome, descricao: t.descricao || '', permissoes: t.permissoes || [], ordem: 100 }; l.push(n); return n;
+    }),
+    excluirPermPerfil: (id) => op(() => {
+      exige(coord()); const x = tplsDemo().find(y => y.id === id); exige(x && !x.codigo);
+      if (D.membros.some(m => (m.perfil_permissao_id || m.funcao) === id)) throw new Error('Este perfil está em uso por alguém da equipe. Troque o perfil dessas pessoas antes de excluir.');
+      D.perm_perfis = tplsDemo().filter(y => y.id !== id); return true;
+    }),
+    definirMembro: (pid, area, tpl, extras = [], removidas = []) => op(() => {
       const atual = D.membros.find(m => m.perfil_id === pid && m.area_id === area);
-      exige(coord() || (funcao(area) === 'SUPERVISOR' && f !== 'SUPERVISOR' && (!atual || atual.funcao !== 'SUPERVISOR')));
-      D.membros = D.membros.filter(m => !(m.perfil_id === pid && m.area_id === area)); if (f) D.membros.push({ perfil_id: pid, area_id: area, funcao: f }); return true;
+      const ehSup = (id) => (tplsDemo().find(x => x.id === id) || {}).permissoes?.includes('equipe.gerir');
+      exige(coord() || (funcao(area) === 'SUPERVISOR' && pid !== D.eu && !ehSup(tpl) && !(extras || []).includes('equipe.gerir') && (!atual || !ehSup(atual.perfil_permissao_id || atual.funcao))));
+      D.membros = D.membros.filter(m => !(m.perfil_id === pid && m.area_id === area));
+      if (tpl) { const cod = (tplsDemo().find(x => x.id === tpl) || {}).codigo; D.membros.push({ perfil_id: pid, area_id: area, funcao: cod || 'INSTRUTOR', perfil_permissao_id: tpl, extras: extras || [], removidas: removidas || [] }); }
+      return true;
+    }),
+    excluirMembro: (id) => op(() => {
+      exige(coord()); if (id === D.eu) throw new Error('Você não pode excluir a si mesmo.');
+      const n = D.turmas.filter(t => t.instrutor_id === id).length; const p = D.perfis.find(x => x.id === id);
+      if (n) throw new Error(`${p.patente} ${p.nome} já deu aula (é instrutor de ${n} turma(s)). Para não perder o histórico, use Bloquear.`);
+      D.perfis = D.perfis.filter(x => x.id !== id); D.membros = D.membros.filter(m => m.perfil_id !== id); return { ok: true };
     }),
     cursos: () => op(() => (eu() ? D.cursos : [])),
     salvarCurso: (c) => op(() => { exige(gere(c.area_id)); if (c.id) { const at = D.cursos.find(x => x.id === c.id); const antes = copia(at); Object.assign(at, c); versao('CURSO', at.id, antes, at); return c; } const n = { id: uuid(), ativo: true, ...c }; D.cursos.push(n); return n; }),

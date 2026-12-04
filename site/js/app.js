@@ -6,6 +6,31 @@ import { renderConteudo, montarMaterial, AJUDA_MATERIAL, calcPratica, situacaoAl
 const CFG = window.BPE_CONFIG || {};
 const PATENTES = ['Recruta', 'Soldado', 'Cabo', '3º Sargento', '2º Sargento', '1º Sargento', 'Subtenente', 'Aspirante', '2º Tenente', '1º Tenente', 'Capitão', 'Major', 'Tenente-Coronel', 'Coronel'];
 const FUNCOES = { SUPERVISOR: 'Supervisor', INSTRUTOR: 'Instrutor', ESTAGIARIO: 'Estagiário' };
+// Catálogo de permissões: as mesmas chaves de public.catalogo_permissoes() no banco (05_perfis_permissao.sql)
+const PERMISSOES = [
+  ['Agenda e turmas', [
+    ['agenda.ver', 'Ver a agenda', 'Vê a agenda e as turmas de todas as áreas.'],
+    ['turmas.programar', 'Programar as próprias turmas', 'Programa turmas tendo a si mesmo como instrutor.'],
+    ['turmas.gerir_area', 'Gerenciar todas as turmas da área', 'Programa para qualquer instrutor; edita, exclui, conduz e posta anúncio de qualquer turma da área.'],
+  ]],
+  ['Aula', [
+    ['aula.conduzir', 'Conduzir as próprias aulas', 'Nas turmas em que é instrutor ou auxiliar: chamada, liberar conteúdo e avaliação, lançar notas.'],
+    ['anuncios.postar', 'Postar no Discord', 'Posta anúncio e resultado das turmas em que é instrutor ou auxiliar.'],
+  ]],
+  ['Cursos', [
+    ['conteudo.ver', 'Ver material e avaliações', 'Vê o material de estudo, as questões (com gabarito) e os critérios práticos.'],
+    ['cursos.editar', 'Editar cursos', 'Cria e edita cursos, material, questões e critérios; envia imagens e duplica cursos.'],
+    ['anuncios.gerir', 'Modelos e webhook do Discord', 'Edita os modelos de anúncio e o webhook e o cargo do Discord da área.'],
+  ]],
+  ['Gestão', [
+    ['relatorios.area', 'Relatórios de toda a área', 'Sem esta permissão, vê só os relatórios das próprias turmas.'],
+    ['equipe.gerir', 'Montar a equipe da área', 'Inclui pessoas na área e escolhe o perfil delas, só com permissões que ele próprio tem.'],
+    ['equipe.aprovar', 'Aprovar e bloquear acessos', 'Aprova, recusa, bloqueia e reativa quem pediu acesso à plataforma.'],
+    ['ro.ver', 'Ver o controle do Gerador de R.O.', 'Vê quem usa o gerador e quantos relatórios cada um copiou.'],
+    ['ro.gerir', 'Gerenciar o Gerador de R.O.', 'Bloqueia, redefine senha e exclui cadastros do gerador.'],
+  ]],
+];
+const PERM_ROT = Object.fromEntries(PERMISSOES.flatMap(([, l]) => l.map(([k, r]) => [k, r])));
 const STATUS_T = { AGENDADA: ['p-info', 'Agendada'], EM_ANDAMENTO: ['p-ok', 'Em andamento'], CONCLUIDA: ['p-off', 'Concluída'], CANCELADA: ['p-bad', 'Cancelada'] };
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -46,25 +71,32 @@ const campo = (rot, input, ajuda) => el('label', { class: 'f' }, rot, input, aju
 const AJUDA_DISCORD = 'Opcional. Discord → Configurações → Avançado → ative o Modo desenvolvedor. Depois clique no seu nome e em "Copiar ID do usuário".';
 
 /* ======================================================== estado e papéis */
-const S = { eu: null, perfis: [], areas: [], cursos: [], membros: [], modelos: [] };
+const S = { eu: null, perfis: [], areas: [], cursos: [], membros: [], modelos: [], permPerfis: [] };
 const coord = () => !!(S.eu && S.eu.coordenador);
-const funcao = (area) => (S.membros.find(m => m.perfil_id === S.eu.id && m.area_id === area) || {}).funcao || null;
-const gere = (area) => coord() || funcao(area) === 'SUPERVISOR';
-const programa = (area) => coord() || ['SUPERVISOR', 'INSTRUTOR'].includes(funcao(area));
-const souSupervisor = () => S.membros.some(m => m.perfil_id === S.eu.id && m.funcao === 'SUPERVISOR');
+// permissões: perfil de permissão da pessoa na área + ajustes individuais (extras / removidas)
+const tplDe = (id) => S.permPerfis.find(t => t.id === id);
+const membroDe = (pid, a) => S.membros.find(m => m.perfil_id === pid && m.area_id === a);
+const permsMembro = (m) => { if (!m) return []; const t = tplDe(m.perfil_permissao_id); const set = new Set([...(t ? t.permissoes : []), ...(m.extras || [])]); (m.removidas || []).forEach(x => set.delete(x)); return [...set]; };
+const permsDe = (pid, a) => { const p = perfil(pid); return p && p.status === 'ATIVO' ? permsMembro(membroDe(pid, a)) : []; };
+const temPerm = (perm, a) => coord() || (!!a && permsMembro(membroDe(S.eu.id, a)).includes(perm));
+const temPermAlgum = (perm) => coord() || S.membros.some(m => m.perfil_id === S.eu.id && permsMembro(m).includes(perm));
+const areasCom = (perm) => S.areas.filter(a => temPerm(perm, a.id));
+const programa = (a) => temPerm('turmas.programar', a) || temPerm('turmas.gerir_area', a);
+const personalizado = (m) => !!m && ((m.extras || []).length > 0 || (m.removidas || []).length > 0);
 const perfil = (id) => S.perfis.find(p => p.id === id);
 const nomeP = (id) => { const p = perfil(id); return p ? `${p.patente} ${p.nome}`.trim() : '—'; };
 const curso = (id) => S.cursos.find(c => c.id === id) || { nome: 'Curso removido', area_id: null, cor: '#888' };
 const area = (id) => S.areas.find(a => a.id === id) || { nome: '—' };
 const areaDaTurma = (t) => curso(t.curso_id).area_id;
-const papelTexto = () => coord() ? 'Coordenação Geral' : (() => { const fs = S.membros.filter(m => m.perfil_id === S.eu.id); return fs.length ? fs.map(m => `${FUNCOES[m.funcao]} · ${area(m.area_id).nome}`).join(' | ') : 'Sem área definida'; })();
+const nomeTpl = (m) => `${(tplDe(m.perfil_permissao_id) || {}).nome || 'Sem perfil'}${personalizado(m) ? ' (personalizado)' : ''}`;
+const papelTexto = () => coord() ? 'Coordenação Geral' : (() => { const fs = S.membros.filter(m => m.perfil_id === S.eu.id); return fs.length ? fs.map(m => `${nomeTpl(m)} · ${area(m.area_id).nome}`).join(' | ') : 'Sem área definida'; })();
 const linkInscricao = (t) => new URL('inscricao.html?t=' + t.token, location.href.split('#')[0]).href;
 const linkAluno = (t, i) => new URL('inscricao.html?t=' + t.token + '&a=' + i.chave, location.href.split('#')[0]).href;
-const conduzo = (t) => gere(areaDaTurma(t)) || t.instrutor_id === S.eu.id || (!!t.auxiliar_id && t.auxiliar_id === S.eu.id);
+const conduzo = (t) => temPerm('turmas.gerir_area', areaDaTurma(t)) || ((t.instrutor_id === S.eu.id || (!!t.auxiliar_id && t.auxiliar_id === S.eu.id)) && temPerm('aula.conduzir', areaDaTurma(t)));
 
 async function carregarTudo() {
-  const [perfis, areas, cursos, membros, modelos] = await Promise.all([db.perfis(), db.areas(), db.cursos(), db.membros(), db.modelos()]);
-  Object.assign(S, { perfis, areas, cursos, membros, modelos });
+  const [perfis, areas, cursos, membros, modelos, permPerfis] = await Promise.all([db.perfis(), db.areas(), db.cursos(), db.membros(), db.modelos(), db.permPerfis()]);
+  Object.assign(S, { perfis, areas, cursos, membros, modelos, permPerfis });
   S.eu = perfis.find(p => p.id === S.eu.id) || S.eu;
 }
 
@@ -79,6 +111,7 @@ const ICO = {
   config: SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>'),
   editor: SVG('<path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2Z"/><path d="M4 19.5A2 2 0 0 0 6 21h12v-3M9 8h6M9 11.5h4"/><path d="m14.5 14.5 4.8-4.8a1.4 1.4 0 0 1 2 2l-4.8 4.8-2.6.6Z"/>'),
   relatorios: SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+  permissoes: SVG('<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m9 12 2.2 2.2L15.5 10"/>'),
   ro: SVG('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
   sol: SVG('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   lua: SVG('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>'),
@@ -116,14 +149,18 @@ function montarBarra() {
   $('#side').hidden = $('#topo').hidden = !logado;
   $('#shell').classList.toggle('sem-menu', !logado);
   if (!logado) return;
-  const pend = S.perfis.filter(p => p.status === 'PENDENTE').length;
-  const gestao = coord() || souSupervisor();
+  const pend = temPermAlgum('equipe.aprovar') ? S.perfis.filter(p => p.status === 'PENDENTE').length : 0;
+  const veRO = temPermAlgum('ro.ver') || temPermAlgum('ro.gerir');
   const menu = $('#menu'); menu.textContent = '';
   const item = (r, t, n) => el('a', { href: '#/' + r, 'data-r': r, onclick: () => abrirMenu(false) }, el('span', { html: ICO[r], style: { display: 'contents' } }), t, n ? el('span', { class: 'dot', text: String(n), title: `${n} aguardando aprovação` }) : null);
   menu.append(el('span', { class: 'grupo', text: 'Operação' }), item('agenda', 'Agenda de cursos'), item('cursos', 'Cursos'), item('anuncios', 'Anúncios do Discord'),
     el('span', { class: 'grupo', text: 'Análise' }), item('relatorios', 'Relatórios'));
-  menu.append(el('span', { class: 'grupo', text: 'Ferramentas' }), gestao ? item('ro', 'Gerador de R.O.') : el('a', { href: 'ro.html', target: DEMO ? null : '_blank' }, el('span', { html: ICO.ro, style: { display: 'contents' } }), 'Gerador de R.O.'));
-  if (gestao) menu.append(el('span', { class: 'grupo', text: 'Gestão' }), item('editor', 'Editor de cursos'), item('equipe', 'Equipe', pend), item('config', 'Configurações'));
+  menu.append(el('span', { class: 'grupo', text: 'Ferramentas' }), veRO ? item('ro', 'Gerador de R.O.') : el('a', { href: 'ro.html', target: DEMO ? null : '_blank' }, el('span', { html: ICO.ro, style: { display: 'contents' } }), 'Gerador de R.O.'));
+  const gest = [areasCom('cursos.editar').length && item('editor', 'Editor de cursos'),
+    (temPermAlgum('equipe.gerir') || temPermAlgum('equipe.aprovar')) && item('equipe', 'Equipe', pend),
+    coord() && item('permissoes', 'Perfis de permissão'),
+    areasCom('anuncios.gerir').length && item('config', 'Configurações')].filter(Boolean);
+  if (gest.length) menu.append(el('span', { class: 'grupo', text: 'Gestão' }), ...gest);
   const pe = $('#side-pe'); pe.textContent = '';
   pe.append(el('a', { class: 'eu', href: '#/perfil', onclick: () => abrirMenu(false) }, el('span', { class: 'av', text: iniciais(S.eu.nome) }), el('span', { style: { minWidth: '0' } }, el('b', { text: `${S.eu.patente} ${S.eu.nome}`.trim() }), el('span', { text: papelTexto() }))),
     seletorTema(),
@@ -178,9 +215,9 @@ function rotear() {
   const [caminho, qs] = (location.hash.slice(2) || 'agenda').split('?');
   const q = new URLSearchParams(qs || '');
   const [rota, id] = caminho.split('/');
-  marcarNav({ curso: (S.areas.some(a => gere(a.id)) ? 'editor' : 'cursos'), turma: 'agenda', programar: 'agenda' }[rota] || rota);
+  marcarNav({ curso: (S.areas.some(a => temPerm('cursos.editar', a.id)) ? 'editor' : 'cursos'), turma: 'agenda', programar: 'agenda' }[rota] || rota);
   const app = $('#app');
-  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, config: telaConfig, perfil: telaPerfil };
+  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
   // monta a tela fora da página e só troca se ainda for a navegação mais recente
   const seq = ++rotaSeq, box = el('div');
   Promise.resolve().then(() => (telas[rota] || telaAgenda)(box, id, q))
@@ -340,7 +377,7 @@ function slot(t, cont) {
 async function telaProgramar(app, _id, q) {
   const editar = q.get('id') ? await db.turma(q.get('id')) : null;
   const areas = S.areas.filter(a => programa(a.id) || (editar && editar.instrutor_id === S.eu.id && a.id === areaDaTurma(editar)));
-  if (!areas.length) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Só supervisores, instrutores e a coordenação programam cursos.' }))); return; }
+  if (!areas.length) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Seu perfil não inclui programar turmas.' }))); return; }
   const base = editar ? new Date(editar.inicio) : null;
   const selArea = el('select', { id: 'p-area' }, areas.map(a => opt(a.id, a.nome, editar ? a.id === areaDaTurma(editar) : false)));
   const selCurso = el('select', { id: 'p-curso' });
@@ -357,13 +394,13 @@ async function telaProgramar(app, _id, q) {
     const a = selArea.value; selCurso.textContent = '';
     S.cursos.filter(c => c.area_id === a && (c.ativo || (editar && editar.curso_id === c.id))).forEach(c => selCurso.append(opt(c.id, c.nome, editar && editar.curso_id === c.id)));
     const membros = S.membros.filter(m => m.area_id === a);
-    const podeOutros = gere(a);
+    const podeOutros = temPerm('turmas.gerir_area', a);
     selInstr.textContent = '';
-    S.perfis.filter(p => p.status === 'ATIVO' && (membros.some(m => m.perfil_id === p.id && m.funcao !== 'ESTAGIARIO') || (coord() && p.id === S.eu.id)))
+    S.perfis.filter(p => p.status === 'ATIVO' && (membros.some(m => m.perfil_id === p.id && permsDe(p.id, a).some(x => x === 'turmas.programar' || x === 'turmas.gerir_area')) || (coord() && p.id === S.eu.id)))
       .filter(p => podeOutros || p.id === S.eu.id)
       .forEach(p => selInstr.append(opt(p.id, `${p.patente} ${p.nome}`, editar ? editar.instrutor_id === p.id : p.id === S.eu.id)));
     selAux.textContent = ''; selAux.append(opt('', 'Nenhum'));
-    S.perfis.filter(p => p.status === 'ATIVO' && membros.some(m => m.perfil_id === p.id)).forEach(p => selAux.append(opt(p.id, `${p.patente} ${p.nome} (${FUNCOES[membros.find(m => m.perfil_id === p.id).funcao]})`, editar && editar.auxiliar_id === p.id)));
+    S.perfis.filter(p => p.status === 'ATIVO' && membros.some(m => m.perfil_id === p.id)).forEach(p => selAux.append(opt(p.id, `${p.patente} ${p.nome} (${nomeTpl(membros.find(m => m.perfil_id === p.id))})`, editar && editar.auxiliar_id === p.id)));
     encherCurso(!editar);
   }
   function encherCurso(forcar) {
@@ -399,7 +436,7 @@ async function telaProgramar(app, _id, q) {
   const form = el('form', { class: 'panel stack', novalidate: true },
     el('div', { class: 'grid2' }, campo('Área', selArea), campo('Curso', selCurso)),
     el('div', { class: 'grid3' }, campo('Data', data), campo('Início', hora), campo('Duração (min)', dur)), fimTxt,
-    el('div', { class: 'grid2' }, campo('Instrutor', selInstr, gere(selArea.value) ? null : 'Como instrutor, você programa turmas só para você.'), campo('Auxiliar / estagiário', selAux)),
+    el('div', { class: 'grid2' }, campo('Instrutor', selInstr, temPerm('turmas.gerir_area', selArea.value) ? null : 'Como instrutor, você programa turmas só para você.'), campo('Auxiliar / estagiário', selAux)),
     el('div', { class: 'grid2' }, campo('Local', local), campo('Vagas', vagas)),
     campo('Observações', obs), conflitos, err,
     el('div', { class: 'row' }, salvar, el('a', { class: 'btn ghost', href: editar ? '#/turma/' + editar.id : '#/agenda', text: 'Cancelar' })));
@@ -459,7 +496,7 @@ function modelosPara(t) {
 }
 async function varsDaTurma(t) {
   const c = curso(t.curso_id), a = area(c.area_id);
-  let cargo = null; if (gere(c.area_id)) { try { cargo = ((await db.discordArea(c.area_id)) || {}).cargo_id; } catch (_) {} }
+  let cargo = null; if (temPerm('anuncios.gerir', c.area_id)) { try { cargo = ((await db.discordArea(c.area_id)) || {}).cargo_id; } catch (_) {} }
   return { curso: c.nome, area: a.nome, descricao: c.descricao, inicio: t.inicio, fim: t.fim, instrutor: nomeP(t.instrutor_id), auxiliar: t.auxiliar_id ? nomeP(t.auxiliar_id) : '', local: t.local, vagas: t.vagas, link: linkInscricao(t), cargo_id: cargo };
 }
 
@@ -468,7 +505,7 @@ async function telaTurma(app, id, q) {
   if (!t) { app.append(el('div', { class: 'note n-bad' }, el('b', { text: 'Turma não encontrada' }), el('a', { href: '#/agenda', text: 'Voltar para a agenda' }))); return; }
   const c = curso(t.curso_id), a = areaDaTurma(t);
   const souEquipe = t.instrutor_id === S.eu.id || t.auxiliar_id === S.eu.id;
-  const podeEditar = gere(a) || t.instrutor_id === S.eu.id || t.criado_por === S.eu.id;
+  const podeEditar = temPerm('turmas.gerir_area', a) || t.instrutor_id === S.eu.id || t.criado_por === S.eu.id;
   const podePostar = programa(a) || souEquipe;
   const ini = new Date(t.inicio), fim = new Date(t.fim);
   const [cls, txt] = STATUS_T[t.status];
@@ -504,7 +541,7 @@ async function telaTurma(app, id, q) {
     } }));
   }
   if (podeEditar && t.status === 'AGENDADA' && ini < new Date()) acoes.append(el('button', { class: 'btn sm', type: 'button', text: 'Marcar como concluída', onclick: async () => { await db.salvarTurma({ id: t.id, status: 'CONCLUIDA' }); toast('Turma concluída'); rotear(); } }));
-  if (gere(a)) acoes.append(el('button', { class: 'btn danger sm', type: 'button', text: 'Excluir', onclick: () => confirmar(painelInfo, 'Excluir a turma e todas as inscrições dela? Isso não pode ser desfeito.', 'Sim, excluir', async () => { await db.excluirTurma(t.id); toast('Turma excluída'); location.hash = '#/agenda'; }) }));
+  if (temPerm('turmas.gerir_area', a)) acoes.append(el('button', { class: 'btn danger sm', type: 'button', text: 'Excluir', onclick: () => confirmar(painelInfo, 'Excluir a turma e todas as inscrições dela? Isso não pode ser desfeito.', 'Sim, excluir', async () => { await db.excluirTurma(t.id); toast('Turma excluída'); location.hash = '#/agenda'; }) }));
 
   if (['EM_ANDAMENTO', 'CONCLUIDA'].includes(t.status)) {
     const aula = await painelAula(t, { podeEditar, podePostar });
@@ -531,7 +568,7 @@ async function telaTurma(app, id, q) {
       el('td', { class: 'mono', text: String(n + 1) }), el('td', {}, el('strong', { text: i.nome })), el('td', { text: i.patente }), el('td', { class: 'mono', text: i.passaporte }),
       el('td', { title: i.discord_id || '', text: i.discord_id ? '✓' : '—' }),
       el('td', {}, el('span', { class: 'pill ' + (i.confirmado ? 'p-ok' : 'p-off'), text: i.confirmado ? 'Confirmado' : 'Desistiu' })),
-      el('td', {}, (gere(a) || t.instrutor_id === S.eu.id) ? el('button', { class: 'btn danger sm', type: 'button', text: 'Remover', onclick: async () => { try { await db.excluirInscricao(i.id); carregarInscritos(); } catch (e) { toast(msg(e)); } } }) : null))));
+      el('td', {}, (temPerm('turmas.gerir_area', a) || t.instrutor_id === S.eu.id) ? el('button', { class: 'btn danger sm', type: 'button', text: 'Remover', onclick: async () => { try { await db.excluirInscricao(i.id); carregarInscritos(); } catch (e) { toast(msg(e)); } } }) : null))));
   }
   inscritosBox.append(el('div', { class: 'row' }, el('button', { class: 'btn ghost sm', type: 'button', text: 'Copiar lista de confirmados', onclick: () => copiar(`**${c.nome} — ${fmtData(ini)} ${fmtHora(ini)}**\n` + lista.filter(i => i.confirmado).map((i, n) => `${n + 1}. ${i.patente} ${i.nome} · ${i.passaporte}`).join('\n')) })));
   await carregarInscritos();
@@ -678,7 +715,7 @@ async function painelAula(t, { podeEditar, podePostar }) {
         it('Copiar link pessoal do aluno', () => { copiar(linkAluno(t, i)); }),
         temQuestoes && x.tentativasFeitas >= i.tentativas && i.presente ? it('Liberar nova tentativa da avaliação', () => salvar(() => db.ajustarInscricao(i.id, { tentativas: i.tentativas + 1, prova_liberada: true }), 'Nova tentativa liberada')) : null,
         x.ultima ? it('Ver respostas da avaliação', () => verProvas(i)) : null,
-        i.origem === 'MANUAL' && gere(areaDaTurma(t)) ? it('Remover da lista', () => salvar(() => db.excluirInscricao(i.id), 'Removido'), 'perigo') : null);
+        i.origem === 'MANUAL' && temPerm('turmas.gerir_area', areaDaTurma(t)) ? it('Remover da lista', () => salvar(() => db.excluirInscricao(i.id), 'Removido'), 'perigo') : null);
       wrap.append(d); setTimeout(() => document.addEventListener('click', fora));
     } }));
     return wrap;
@@ -851,7 +888,7 @@ function verVersao(v) {
 
 /* --------------------------------------------------------- duplicar */
 function duplicarCurso(c) {
-  const areas = S.areas.filter(a => gere(a.id));
+  const areas = S.areas.filter(a => temPerm('cursos.editar', a.id));
   const nome = el('input', { type: 'text', maxlength: '80', value: `${c.nome} (cópia)` }), sigla = el('input', { type: 'text', maxlength: '10', value: c.sigla });
   const ar = el('select', {}, areas.map(a => opt(a.id, a.nome, a.id === c.area_id)));
   const err = el('div', { class: 'err' });
@@ -936,13 +973,13 @@ window.__htmlParaTopicos = htmlParaTopicos;
 async function telaCurso(app, id, q) {
   const c = S.cursos.find(x => x.id === id);
   if (!c) { app.append(el('div', { class: 'note n-bad' }, el('b', { text: 'Curso não encontrado' }), el('a', { href: '#/cursos', text: 'Voltar' }))); return; }
-  const pode = gere(c.area_id), aba = q.get('aba') || 'material';
+  const pode = temPerm('cursos.editar', c.area_id), aba = q.get('aba') || 'material';
   const [mats, qs, crs] = await Promise.all([db.materiais(c.id), db.questoes(c.id), db.criterios(c.id)]);
   const recarregar = () => rotear();
   app.append(el('div', { class: 'head' },
     el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `${area(c.area_id).nome} · conteúdo do curso` }), el('h1', {}, el('span', { class: 'dotc', style: { '--c': c.cor } }), c.nome)),
     el('div', { class: 'row' }, pode ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Dados do curso', onclick: () => editarCurso(c) }) : null,
-      S.areas.some(a => gere(a.id)) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Duplicar curso', onclick: () => duplicarCurso(c) }) : null,
+      S.areas.some(a => temPerm('cursos.editar', a.id)) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Duplicar curso', onclick: () => duplicarCurso(c) }) : null,
       el('a', { class: 'btn ghost sm', href: '#/cursos', text: 'Cursos' }))));
   app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '14px' }, text: `Nota mínima ${fmtNota(c.nota_minima ?? 7)} · ${c.mostrar_nota ? 'o aluno vê a própria nota ao enviar' : 'o aluno não vê a nota (só a equipe)'}${pode ? '' : ' · somente leitura: quem edita é a supervisão da área ou a coordenação'}` }));
   const ab = (k, t, n) => el('a', { href: `#/curso/${c.id}?aba=${k}`, 'aria-current': aba === k ? 'page' : 'false' }, t, el('span', { class: 'n', text: String(n) }));
@@ -1076,9 +1113,9 @@ function editarCriterio(x, depois) {
 const B = { dias: 90, area: '', curso: '', instr: '', busca: '' };
 function escopoBI() {
   if (coord()) return { txt: 'Coordenação Geral: todas as áreas, cursos e instrutores.', ve: () => true };
-  const sup = S.membros.filter(m => m.perfil_id === S.eu.id && m.funcao === 'SUPERVISOR').map(m => m.area_id);
+  const sup = areasCom('relatorios.area').map(a => a.id);
   const minha = (t) => t.instrutor_id === S.eu.id || t.auxiliar_id === S.eu.id;
-  if (sup.length) return { txt: `Supervisão: tudo de ${sup.map(a => area(a).nome).join(', ')}, mais as turmas que você conduziu.`, ve: (t) => sup.includes(areaDaTurma(t)) || minha(t) };
+  if (sup.length) return { txt: `Relatórios da área: tudo de ${sup.map(a => area(a).nome).join(', ')}, mais as turmas que você conduziu.`, ve: (t) => sup.includes(areaDaTurma(t)) || minha(t) };
   return { txt: 'Suas turmas: as que você conduziu como instrutor ou auxiliar.', ve: minha };
 }
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
@@ -1196,7 +1233,7 @@ function exportarCSV(linhas) {
 
 /* ====================================================== gerador de R.O. */
 async function telaRO(app) {
-  if (!(coord() || souSupervisor())) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'O controle do Gerador de R.O. é da Coordenação e da Supervisão.' }))); return; }
+  if (!(temPermAlgum('ro.ver') || temPermAlgum('ro.gerir'))) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'Seu perfil não inclui o controle do Gerador de R.O.' }))); return; }
   const de = new Date(Date.now() - 30 * 86400000).toISOString();
   const [us, usos] = await Promise.all([db.roUsuarios(), db.roUsos(de)]);
   const link = new URL('ro.html', location.href.split('#')[0]).href;
@@ -1216,7 +1253,7 @@ async function telaRO(app) {
   us.forEach(u => tb.append(el('tr', {}, el('td', {}, el('strong', { text: `${u.patente} ${u.nome}` })), el('td', { class: 'mono', text: u.passaporte }), el('td', { text: new Date(u.criado_em).toLocaleDateString('pt-BR') }),
     el('td', { text: u.ultimo_acesso ? new Date(u.ultimo_acesso).toLocaleString('pt-BR') : '—' }), el('td', { class: 'mono', text: String(u.acessos) }), el('td', { class: 'mono', text: String(u.copias) }),
     el('td', {}, el('span', { class: 'pill ' + (u.status === 'ATIVO' ? 'p-ok' : 'p-bad'), text: u.status === 'ATIVO' ? 'Ativo' : 'Bloqueado' })),
-    el('td', {}, coord() ? el('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
+    el('td', {}, temPermAlgum('ro.gerir') ? el('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
       u.status === 'ATIVO' ? (u.reentrada_liberada ? el('span', { class: 'pill p-ok', title: 'No próximo acesso, ele entra com o passaporte e cria uma senha nova.', text: 'Aguardando nova senha' })
         : el('button', { class: 'btn sm ghost', type: 'button', text: 'Redefinir senha', title: 'Use quando o policial esquecer a senha. No próximo acesso, ele cria uma senha nova, e os outros aparelhos dele são desconectados.', onclick: (ev) => confirmar(ev.target.closest('.panel'), `Redefinir a senha de ${u.patente} ${u.nome}? No próximo acesso ele entra com o passaporte e cria uma senha nova; os outros aparelhos dele são desconectados.`, 'Redefinir senha', async () => { await db.roLiberar(u.id); toast('Pronto: no próximo acesso ele cria uma senha nova'); rotear(); }) })) : null,
       el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir', title: 'Apaga o cadastro e todo o histórico de uso dele. Ele pode se cadastrar de novo depois, com senha nova.', onclick: (ev) => confirmar(ev.target.closest('.panel'), `Excluir o cadastro de ${u.patente} ${u.nome} (passaporte ${u.passaporte})? O histórico de uso dele (${u.acessos} acesso(s), ${u.copias} relatório(s)) também é apagado, e isso não pode ser desfeito. Para só impedir o uso, prefira Bloquear.`, 'Excluir cadastro', async () => { await db.roExcluir(u.id); toast('Cadastro excluído'); rotear(); }) }),
@@ -1228,13 +1265,13 @@ async function telaRO(app) {
 
 /* ====================================================== editor de cursos */
 async function telaEditor(app) {
-  const minhas = S.areas.filter(a => gere(a.id));
-  if (!minhas.length) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'O editor de cursos é da Coordenação Geral e da Supervisão de cada área.' }))); return; }
+  const minhas = S.areas.filter(a => temPerm('cursos.editar', a.id));
+  if (!minhas.length) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'Seu perfil não inclui editar cursos em nenhuma área.' }))); return; }
   const [mats, qs, crs] = await Promise.all([db.materiais(), db.questoes(), db.criterios()]);
   const conta = (l, cid, f) => l.filter(x => x.curso_id === cid && (!f || x[f])).length;
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Gestão' }), el('h1', { text: 'Editor de cursos' })),
     el('button', { class: 'btn acc', type: 'button', text: '+ Novo curso', onclick: () => editarCurso({ area_id: minhas[0].id, nome: '', sigla: '', descricao: '', duracao_min: 60, vagas_padrao: 10, cor: '#2a5aa8', ativo: true, nota_minima: 7, mostrar_nota: false }) })));
-  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '16px' }, text: coord() ? 'Coordenação Geral: você edita os cursos de todas as áreas.' : `Supervisão: você edita os cursos de ${minhas.map(a => a.nome).join(' e ')}.` }));
+  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '16px' }, text: coord() ? 'Coordenação Geral: você edita os cursos de todas as áreas.' : `Você edita os cursos de ${minhas.map(a => a.nome).join(' e ')}.` }));
   minhas.forEach(a => {
     const lst = S.cursos.filter(c => c.area_id === a.id);
     const tb = el('tbody');
@@ -1256,7 +1293,7 @@ async function telaEditor(app) {
 }
 /* ============================================================== cursos */
 async function telaCursos(app) {
-  const podeCriar = S.areas.filter(a => gere(a.id));
+  const podeCriar = S.areas.filter(a => temPerm('cursos.editar', a.id));
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Catálogo' }), el('h1', { text: 'Cursos' })),
     podeCriar.length ? el('button', { class: 'btn acc', type: 'button', text: '+ Novo curso', onclick: () => editarCurso({ area_id: podeCriar[0].id, nome: '', sigla: '', descricao: '', duracao_min: 60, vagas_padrao: 10, cor: '#2a5aa8', ativo: true }) }) : null));
   S.areas.forEach(a => {
@@ -1267,12 +1304,12 @@ async function telaCursos(app) {
         el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('h3', { text: c.nome }), el('span', { class: 'pill ' + (c.ativo ? 'p-ok' : 'p-off'), text: c.ativo ? 'Ativo' : 'Inativo' })),
         el('span', { class: 'small muted', text: c.descricao || 'Sem descrição.' }),
         el('span', { class: 'sub', text: `${c.sigla ? c.sigla + ' · ' : ''}${c.duracao_min} min · ${c.vagas_padrao} vagas por turma` }),
-        el('div', { class: 'row' }, el('a', { class: 'btn sm' + (gere(a.id) ? ' acc' : ''), href: '#/curso/' + c.id, text: gere(a.id) ? '✎ Editar conteúdo e avaliações' : 'Ver conteúdo' }), programa(a.id) && c.ativo ? el('a', { class: 'btn ghost sm', href: '#/agenda', text: 'Ver na agenda', onclick: () => { A.curso = c.id; A.area = ''; } }) : null, gere(a.id) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Editar', onclick: () => editarCurso(c) }) : null))))
+        el('div', { class: 'row' }, el('a', { class: 'btn sm' + (temPerm('cursos.editar', a.id) ? ' acc' : ''), href: '#/curso/' + c.id, text: temPerm('cursos.editar', a.id) ? '✎ Editar conteúdo e avaliações' : 'Ver conteúdo' }), programa(a.id) && c.ativo ? el('a', { class: 'btn ghost sm', href: '#/agenda', text: 'Ver na agenda', onclick: () => { A.curso = c.id; A.area = ''; } }) : null, temPerm('cursos.editar', a.id) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Editar', onclick: () => editarCurso(c) }) : null))))
         : el('div', { class: 'empty panel', text: 'Nenhum curso nesta área ainda.' })));
   });
 }
 function editarCurso(c) {
-  const areas = S.areas.filter(a => gere(a.id));
+  const areas = S.areas.filter(a => temPerm('cursos.editar', a.id));
   const f = { area: el('select', {}, areas.map(a => opt(a.id, a.nome, a.id === c.area_id))), nome: el('input', { type: 'text', maxlength: '80', value: c.nome }), sigla: el('input', { type: 'text', maxlength: '10', value: c.sigla }),
     desc: el('textarea', { rows: '3', maxlength: '400' }), dur: el('input', { type: 'number', min: '10', max: '600', value: c.duracao_min }), vagas: el('input', { type: 'number', min: '1', max: '200', value: c.vagas_padrao }),
     cor: el('input', { type: 'color', value: c.cor, style: { height: '40px', width: '100%' } }), ativo: el('input', { type: 'checkbox', checked: c.ativo ? 'checked' : null }),
@@ -1293,8 +1330,8 @@ function editarCurso(c) {
 
 /* ======================================================= modelos de anúncio */
 async function telaAnuncios(app, id) {
-  const podeEditar = (m) => coord() || (m.area_id && gere(m.area_id)) || (m.curso_id && gere(curso(m.curso_id).area_id));
-  const escopos = () => [coord() && ['', 'Todas as áreas'], ...S.areas.filter(a => gere(a.id)).map(a => ['a:' + a.id, 'Área: ' + a.nome]), ...S.cursos.filter(c => gere(c.area_id)).map(c => ['c:' + c.id, 'Curso: ' + c.nome])].filter(Boolean);
+  const podeEditar = (m) => coord() || (m.area_id && temPerm('anuncios.gerir', m.area_id)) || (m.curso_id && temPerm('anuncios.gerir', curso(m.curso_id).area_id));
+  const escopos = () => [coord() && ['', 'Todas as áreas'], ...S.areas.filter(a => temPerm('anuncios.gerir', a.id)).map(a => ['a:' + a.id, 'Área: ' + a.nome]), ...S.cursos.filter(c => temPerm('anuncios.gerir', c.area_id)).map(c => ['c:' + c.id, 'Curso: ' + c.nome])].filter(Boolean);
   const escopoDe = (m) => (m.curso_id ? 'c:' + m.curso_id : m.area_id ? 'a:' + m.area_id : '');
   const rotEscopo = (m) => (m.curso_id ? 'Curso: ' + curso(m.curso_id).nome : m.area_id ? 'Área: ' + area(m.area_id).nome : 'Todas as áreas');
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Discord' }), el('h1', { text: 'Modelos de anúncio' })),
@@ -1333,21 +1370,29 @@ async function telaAnuncios(app, id) {
         } catch (e) { err.textContent = msg(e); }
       } }),
       m.id ? el('button', { class: 'btn danger', type: 'button', text: 'Excluir modelo', onclick: () => confirmar(sec, `Excluir o modelo "${m.nome}"?`, 'Sim, excluir', async () => { await db.excluirModelo(m.id); S.modelos = await db.modelos(); location.hash = '#/anuncios'; }) }) : null)
-      : el('p', { class: 'small muted', text: 'Só supervisores da área e a coordenação editam este modelo.' }));
+      : el('p', { class: 'small muted', text: 'Seu perfil não inclui editar os modelos de anúncio desta área.' }));
   app.append(sec);
   return () => sec.scrollIntoView({ block: 'start' });
 }
 
 /* ============================================================== equipe */
 async function telaEquipe(app) {
-  if (!(coord() || souSupervisor())) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Só a coordenação e supervisores gerenciam a equipe.' }))); return; }
+  const aprova = temPermAlgum('equipe.aprovar'), monta = temPermAlgum('equipe.gerir');
+  if (!(aprova || monta)) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Seu perfil não inclui a gestão da equipe.' }))); return; }
   const busca = el('input', { type: 'search', placeholder: 'Buscar por nome, usuário ou passaporte', style: { maxWidth: '360px' } });
   const pend = S.perfis.filter(p => p.status === 'PENDENTE');
-  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: coord() ? 'Coordenação Geral' : 'Supervisão' }), el('h1', { text: 'Equipe' })), busca));
-  app.append(el('div', { class: 'kpis', style: { marginBottom: '16px' } }, [['Ativos', S.perfis.filter(p => p.status === 'ATIVO').length], ['Aguardando aprovação', pend.length], ...S.areas.map(a => ['Equipe · ' + a.nome, S.membros.filter(m => m.area_id === a.id).length])].map(([t, v]) => kpi(t, v))));
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: coord() ? 'Coordenação Geral' : 'Gestão da equipe' }), el('h1', { text: 'Equipe' })), busca));
+  app.append(el('div', { class: 'kpis', style: { marginBottom: '16px' } }, [['Ativos', S.perfis.filter(p => p.status === 'ATIVO').length], aprova && ['Aguardando aprovação', pend.length], ...S.areas.map(a => ['Equipe · ' + a.nome, S.membros.filter(m => m.area_id === a.id).length])].filter(Boolean).map(([t, v]) => kpi(t, v))));
   const tb = el('tbody');
   app.append(el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Nome', 'Passaporte', 'Situação', ...S.areas.map(a => a.nome), coord() ? 'Coordenação' : null, ''].filter(Boolean).map(h => el('th', { text: h })))), tb)));
-  app.append(el('p', { class: 'small muted', style: { marginTop: '10px' }, text: 'Supervisores incluem instrutores e estagiários na própria área. Só a Coordenação Geral nomeia supervisores e outros coordenadores.' }));
+  app.append(el('p', { class: 'small muted', style: { marginTop: '10px' }, text: 'Cada pessoa recebe um perfil de permissão em cada área. O botão ⚙ dá ou tira permissões só daquela pessoa, naquela área. '
+    + (coord() ? 'Os perfis (Supervisor, Instrutor, Estagiário e os que você criar) são editados em Perfis de permissão.' : 'Você só atribui perfis e permissões que você também tem, e não nomeia quem monta equipe: isso é da Coordenação Geral.') }));
+
+  // as mesmas regras do banco (posso_atribuir / posso_mexer_membro), para a tela já mostrar só o que é possível
+  const cabe = (a, perms) => coord() || (temPerm('equipe.gerir', a) && perms.every(x => temPerm(x, a)) && !perms.includes('equipe.gerir'));
+  const possoMexer = (p, a) => coord() || (p.id !== S.eu.id && !p.coordenador && temPerm('equipe.gerir', a) && cabe(a, permsDe(p.id, a)));
+  const recarregar = async () => { [S.perfis, S.membros] = await Promise.all([db.perfis(), db.membros()]); montarBarra(); marcarNav('equipe'); desenhar(); };
+
   function desenhar() {
     const qy = busca.value.trim().toLowerCase(); tb.textContent = '';
     const ordem = { PENDENTE: 0, ATIVO: 1, BLOQUEADO: 2 };
@@ -1357,12 +1402,17 @@ async function telaEquipe(app) {
       const tr = el('tr', {}, el('td', {}, el('strong', { text: `${p.patente} ${p.nome}` }), el('span', { class: 'sub', text: `@${p.usuario}${p.discord_id ? ' · Discord ✓' : ''}` })),
         el('td', { class: 'mono', text: p.passaporte || '—' }), el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] })));
       S.areas.forEach(a => {
-        const m = S.membros.find(x => x.perfil_id === p.id && x.area_id === a.id);
-        const pode = !eu && (coord() || (funcao(a.id) === 'SUPERVISOR' && (!m || m.funcao !== 'SUPERVISOR')));
-        const s = el('select', { disabled: !pode || p.status !== 'ATIVO', 'aria-label': `Função em ${a.nome}`, style: { minWidth: '130px' } }, opt('', '—'),
-          Object.entries(FUNCOES).filter(([k]) => coord() || k !== 'SUPERVISOR' || (m && m.funcao === k)).map(([k, v]) => opt(k, v, m && m.funcao === k)));
-        s.addEventListener('change', async () => { try { await db.definirMembro(p.id, a.id, s.value || null); S.membros = await db.membros(); toast(`${p.nome}: ${s.value ? FUNCOES[s.value] : 'retirado'} em ${a.nome}`); } catch (e) { toast(msg(e)); desenhar(); } });
-        tr.append(el('td', {}, s));
+        const m = membroDe(p.id, a.id);
+        const pode = !eu && p.status === 'ATIVO' && possoMexer(p, a.id);
+        const opcoes = S.permPerfis.filter(t => cabe(a.id, t.permissoes) || (m && m.perfil_permissao_id === t.id));
+        const s = el('select', { disabled: !pode, 'aria-label': `Perfil de ${p.nome} em ${a.nome}`, style: { minWidth: '130px' } }, opt('', '—'), opcoes.map(t => opt(t.id, t.nome, m && m.perfil_permissao_id === t.id)));
+        s.addEventListener('change', async () => {
+          try { await db.definirMembro(p.id, a.id, s.value || null); S.membros = await db.membros(); toast(s.value ? `${p.nome}: ${tplDe(s.value).nome} em ${a.nome}${personalizado(m) ? ' (ajustes individuais zerados)' : ''}` : `${p.nome} saiu de ${a.nome}`); desenhar(); }
+          catch (e) { toast(msg(e)); desenhar(); }
+        });
+        const aj = m ? el('button', { class: 'btn sm ' + (personalizado(m) ? 'acc' : 'ghost'), type: 'button', text: personalizado(m) ? '⚙ ajustado' : '⚙', disabled: !pode,
+          title: `Personalizar as permissões de ${p.nome} em ${a.nome}`, 'aria-label': `Personalizar as permissões de ${p.nome} em ${a.nome}`, onclick: () => personalizarMembro(p, a, m, cabe, async () => { S.membros = await db.membros(); desenhar(); }) }) : null;
+        tr.append(el('td', {}, el('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } }, s, aj)));
       });
       if (coord()) {
         const ck = el('input', { type: 'checkbox', checked: p.coordenador ? 'checked' : null, disabled: eu || p.status !== 'ATIVO', 'aria-label': 'Coordenação Geral' });
@@ -1370,23 +1420,116 @@ async function telaEquipe(app) {
         tr.append(el('td', {}, el('label', { class: 'check' }, ck)));
       }
       const acoes = el('div', { class: 'row', style: { flexWrap: 'nowrap' } });
-      const muda = (status, t) => el('button', { class: 'btn sm ' + (status === 'BLOQUEADO' ? 'danger' : status === 'ATIVO' && p.status === 'PENDENTE' ? 'acc' : 'ghost'), type: 'button', text: t, onclick: async () => { try { await db.atualizarPerfil(p.id, { status }); S.perfis = await db.perfis(); montarBarra(); marcarNav('equipe'); toast(`${p.nome}: ${t.toLowerCase()}`); desenhar(); } catch (e) { toast(msg(e)); } } });
-      if (!eu && !(p.coordenador && !coord())) {
+      const muda = (status, t) => el('button', { class: 'btn sm ' + (status === 'BLOQUEADO' ? 'danger' : status === 'ATIVO' && p.status === 'PENDENTE' ? 'acc' : 'ghost'), type: 'button', text: t,
+        onclick: async () => { try { await db.atualizarPerfil(p.id, { status }); await recarregar(); toast(`${p.nome}: ${{ ATIVO: 'ativo', BLOQUEADO: 'bloqueado' }[status]}`); } catch (e) { toast(msg(e)); } } });
+      if (!eu && aprova && !(p.coordenador && !coord())) {
         if (p.status === 'PENDENTE') acoes.append(muda('ATIVO', 'Aprovar'), muda('BLOQUEADO', 'Recusar'));
         else if (p.status === 'ATIVO') acoes.append(muda('BLOQUEADO', 'Bloquear'));
         else acoes.append(muda('ATIVO', 'Reativar'));
       }
+      if (!eu && coord()) acoes.append(el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir', title: 'Apaga o acesso desta pessoa à plataforma. Quem já deu aula não pode ser excluído (use Bloquear).',
+        onclick: (ev) => confirmar(ev.target.closest('.tbl-wrap').parentNode, `Excluir ${p.patente} ${p.nome} (@${p.usuario}) da plataforma? O login e as funções dele são apagados e isso não pode ser desfeito. Quem já deu aula não pode ser excluído: nesse caso, use Bloquear.`, 'Excluir pessoa',
+          async () => { await db.excluirMembro(p.id); await recarregar(); toast(`${p.nome} foi excluído da plataforma`); }) }));
       tr.append(el('td', {}, acoes)); tb.append(tr);
     });
-    if (!tb.children.length) tb.append(el('tr', {}, el('td', { colspan: '9', class: 'empty', text: 'Ninguém encontrado.' })));
+    if (!tb.children.length) tb.append(el('tr', {}, el('td', { colspan: String(5 + S.areas.length), class: 'empty', text: 'Ninguém encontrado.' })));
   }
   busca.addEventListener('input', desenhar); desenhar();
 }
 
+// lista de caixinhas com o catálogo de permissões; marca = tem a permissão
+function caixasPermissoes(marcadas, { bloqueada = () => false, nota = () => null } = {}) {
+  const caixas = {};
+  const box = el('div', { class: 'stack', style: { gap: '14px' } }, PERMISSOES.map(([grupo, lista]) => el('fieldset', { style: { border: '1px solid var(--line, rgba(128,128,128,.25))', borderRadius: '10px', padding: '10px 14px', margin: '0' } },
+    el('legend', { class: 'eyebrow', style: { padding: '0 6px' }, text: grupo }),
+    lista.map(([k, rot, desc]) => {
+      const ck = el('input', { type: 'checkbox', checked: marcadas.includes(k) ? 'checked' : null, disabled: bloqueada(k) });
+      caixas[k] = ck;
+      return el('label', { class: 'check', style: { margin: '8px 0', opacity: bloqueada(k) ? '.55' : null } }, ck,
+        el('span', { class: 'stack', style: { gap: '2px' } }, el('span', {}, rot, nota(k) ? el('span', { class: 'pill p-info', style: { marginLeft: '8px', fontSize: '11px' }, text: nota(k) }) : null), el('small', { class: 'muted', style: { fontWeight: '400' }, text: desc })));
+    }))));
+  return { box, marcadas: () => Object.entries(caixas).filter(([, c]) => c.checked).map(([k]) => k) };
+}
+
+function personalizarMembro(p, a, m, cabe, depois) {
+  const t = tplDe(m.perfil_permissao_id) || { nome: 'Sem perfil', permissoes: [] };
+  const base = t.permissoes;
+  const efetivas = permsMembro(m);
+  const err = el('div', { class: 'err' });
+  // sem ser da Coordenação: só mexe no que ele próprio tem, e nunca em "equipe.gerir"
+  const bloqueada = (k) => !coord() && (k === 'equipe.gerir' || !temPerm(k, a.id));
+  const cx = caixasPermissoes(efetivas, { bloqueada, nota: (k) => (base.includes(k) ? 'do perfil' : null) });
+  const resumo = el('p', { class: 'small muted' });
+  const atualizaResumo = () => { const sel = cx.marcadas(); const ext = sel.filter(k => !base.includes(k)), rem = base.filter(k => !sel.includes(k));
+    resumo.textContent = !ext.length && !rem.length ? `Igual ao perfil ${t.nome}.` : `Ajustes só desta pessoa: ${[...ext.map(k => '+ ' + PERM_ROT[k]), ...rem.map(k => '− ' + PERM_ROT[k])].join(' · ')}`; };
+  cx.box.addEventListener('change', atualizaResumo); atualizaResumo();
+  abrirSheet(el('h2', { text: `Permissões de ${p.patente} ${p.nome}` }),
+    el('p', { class: 'small muted', text: `Área ${a.nome} · perfil ${t.nome}. Marque ou desmarque para dar ou tirar permissões só desta pessoa, nesta área. As marcadas "do perfil" vêm do perfil ${t.nome}.` }),
+    cx.box, resumo, err,
+    el('div', { class: 'row' },
+      el('button', { class: 'btn acc', type: 'button', text: 'Salvar', onclick: async (ev) => {
+        const sel = cx.marcadas(); const ext = sel.filter(k => !base.includes(k)), rem = base.filter(k => !sel.includes(k));
+        if (!coord() && !cabe(a.id, sel)) return (err.textContent = 'Você só pode dar permissões que você também tem.');
+        ev.target.disabled = true;
+        try { await db.definirMembro(p.id, a.id, m.perfil_permissao_id, ext, rem); fecharSheet(); toast('Permissões salvas'); await depois(); }
+        catch (e) { err.textContent = msg(e); ev.target.disabled = false; }
+      } }),
+      el('button', { class: 'btn ghost', type: 'button', text: `Voltar ao padrão do perfil`, onclick: async (ev) => {
+        ev.target.disabled = true;
+        try { await db.definirMembro(p.id, a.id, m.perfil_permissao_id, [], []); fecharSheet(); toast(`Voltou ao padrão do perfil ${t.nome}`); await depois(); }
+        catch (e) { err.textContent = msg(e); ev.target.disabled = false; }
+      } }),
+      el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+}
+
+/* ================================================= perfis de permissão */
+async function telaPermissoes(app) {
+  if (!coord()) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Só a Coordenação Geral edita os perfis de permissão.' }))); return; }
+  S.permPerfis = await db.permPerfis();
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Coordenação Geral' }), el('h1', { text: 'Perfis de permissão' })),
+    el('button', { class: 'btn acc', type: 'button', text: '+ Novo perfil', onclick: () => editarPermPerfil({ nome: '', descricao: '', permissoes: [] }) })));
+  app.append(el('div', { class: 'note n-info', style: { marginBottom: '16px' } }, el('b', { text: 'Como funciona' }),
+    el('span', { text: 'Um perfil é um pacote de permissões. Na Equipe, cada pessoa recebe um perfil em cada área, e ainda dá para ajustar permissões só dela (botão ⚙). Mudar um perfil aqui muda na hora para todos que o usam. A Coordenação Geral tem todas as permissões, sempre.' })));
+  const grade = el('div', { class: 'stack', style: { gap: '12px' } });
+  S.permPerfis.forEach(t => {
+    const uso = S.membros.filter(m => m.perfil_permissao_id === t.id).length;
+    grade.append(el('div', { class: 'panel stack', style: { gap: '10px' } },
+      el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'flex-start' } },
+        el('div', { class: 'stack', style: { gap: '2px' } }, el('h2', { style: { margin: '0' } }, t.nome, t.codigo ? el('span', { class: 'pill p-off', style: { marginLeft: '8px', fontSize: '11px' }, text: 'padrão' }) : null),
+          el('span', { class: 'small muted', text: `${t.descricao ? t.descricao + ' · ' : ''}${uso} atribuição(ões) na equipe` })),
+        el('div', { class: 'row', style: { gap: '6px' } },
+          el('button', { class: 'btn sm', type: 'button', text: 'Editar', onclick: () => editarPermPerfil(t) }),
+          el('button', { class: 'btn sm ghost', type: 'button', text: 'Duplicar', onclick: () => editarPermPerfil({ nome: `${t.nome} (cópia)`.slice(0, 40), descricao: t.descricao, permissoes: [...t.permissoes] }) }),
+          !t.codigo ? el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir', disabled: uso > 0, title: uso ? 'Em uso: troque o perfil dessas pessoas na Equipe antes de excluir.' : null,
+            onclick: (ev) => confirmar(ev.target.closest('.panel'), `Excluir o perfil ${t.nome}?`, 'Excluir perfil', async () => { await db.excluirPermPerfil(t.id); toast('Perfil excluído'); rotear(); }) }) : null)),
+      el('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, t.permissoes.length ? t.permissoes.map(k => el('span', { class: 'pill p-info', text: PERM_ROT[k] || k })) : el('span', { class: 'small muted', text: 'Nenhuma permissão.' }))));
+  });
+  app.append(grade);
+}
+
+function editarPermPerfil(t) {
+  const nome = el('input', { type: 'text', maxlength: '40', value: t.nome }), desc = el('input', { type: 'text', maxlength: '200', value: t.descricao || '', placeholder: 'Opcional: para que serve este perfil' });
+  const cx = caixasPermissoes(t.permissoes || []);
+  const err = el('div', { class: 'err' });
+  const uso = t.id ? S.membros.filter(m => m.perfil_permissao_id === t.id).length : 0;
+  abrirSheet(el('h2', { text: t.id ? `Editar perfil ${t.nome}` : 'Novo perfil de permissão' }),
+    uso ? el('div', { class: 'note n-warn' }, el('b', { text: `Em uso por ${uso} atribuição(ões)` }), el('span', { text: 'A mudança vale na hora para todos que usam este perfil (os ajustes individuais de cada um continuam).' })) : null,
+    el('div', { class: 'grid2' }, campo('Nome', nome), campo('Descrição', desc)),
+    cx.box, err,
+    el('div', { class: 'row' },
+      el('button', { class: 'btn acc', type: 'button', text: 'Salvar', onclick: async (ev) => {
+        if (nome.value.trim().length < 2) return (err.textContent = 'Dê um nome ao perfil (pelo menos 2 letras).');
+        ev.target.disabled = true;
+        try { await db.salvarPermPerfil({ id: t.id, nome: nome.value.trim(), descricao: desc.value.trim(), permissoes: cx.marcadas() }); S.permPerfis = await db.permPerfis(); fecharSheet(); toast('Perfil salvo'); montarBarra(); rotear(); }
+        catch (e) { err.textContent = msg(e); ev.target.disabled = false; }
+      } }),
+      el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+}
+
 /* ======================================================== configurações */
 async function telaConfig(app) {
-  const minhas = S.areas.filter(a => gere(a.id));
-  if (!minhas.length) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Configurações são da coordenação e dos supervisores.' }))); return; }
+  const minhas = S.areas.filter(a => temPerm('anuncios.gerir', a.id));
+  if (!minhas.length) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Seu perfil não inclui as configurações do Discord de nenhuma área.' }))); return; }
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Áreas e Discord' }), el('h1', { text: 'Configurações' })),
     coord() ? el('button', { class: 'btn acc', type: 'button', text: '+ Nova área', onclick: () => editarArea({ nome: '', descricao: '', cor: '#2a5aa8' }) }) : null));
   app.append(el('div', { class: 'note n-info', style: { marginBottom: '16px' } }, el('b', { text: 'Como pegar o webhook' }),

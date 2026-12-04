@@ -61,7 +61,7 @@ begin
   select * into o from cursos where id = p_curso;
   if not found then raise exception 'Curso não encontrado.'; end if;
   if not public.eu_ativo() then raise exception 'Você não tem permissão para fazer isso.'; end if;
-  if not public.posso_gerir_area(p_area) then raise exception 'Você só pode criar cursos nas áreas que supervisiona.'; end if;
+  if not public.tenho('cursos.editar', p_area) then raise exception 'Você só pode criar cursos nas áreas em que edita cursos.'; end if; -- ver 05_perfis_permissao.sql
   if char_length(nm) < 2 then raise exception 'Dê um nome ao novo curso.'; end if;
   if exists (select 1 from cursos where area_id = p_area and lower(nome) = lower(nm)) then raise exception 'Já existe um curso com esse nome nesta área.'; end if;
 
@@ -90,7 +90,7 @@ language plpgsql stable security definer set search_path = public as $$
 declare cid uuid;
 begin
   begin cid := split_part(p_nome, '/', 1)::uuid; exception when others then return false; end;
-  return public.posso_gerir_area(public.area_do_curso(cid));
+  return public.tenho('cursos.editar', public.area_do_curso(cid)); -- ver 05_perfis_permissao.sql
 end $$;
 
 drop policy if exists "materiais: ver" on storage.objects;

@@ -323,7 +323,9 @@ declare
 begin
   select * into t from turmas where id = p_turma;
   if not found then raise exception 'Turma não encontrada.'; end if;
-  if not (public.posso_programar(a) or auth.uid() = t.instrutor_id or auth.uid() is not distinct from t.auxiliar_id and t.auxiliar_id is not null) then
+  -- permissões: ver 05_perfis_permissao.sql (public.tenho)
+  if not (public.tenho('turmas.gerir_area', a)
+          or ((auth.uid() = t.instrutor_id or (t.auxiliar_id is not null and auth.uid() = t.auxiliar_id)) and public.tenho('anuncios.postar', a))) then
     raise exception 'Você não tem permissão para postar nesta área.';
   end if;
   if char_length(coalesce(p_conteudo, '')) = 0 then raise exception 'A mensagem está vazia.'; end if;
@@ -349,7 +351,7 @@ create or replace function public.testar_webhook(p_area uuid) returns json
 language plpgsql security definer set search_path = public, extensions as $$
 declare hook text;
 begin
-  if not public.posso_gerir_area(p_area) then raise exception 'Você não tem permissão nesta área.'; end if;
+  if not public.tenho('anuncios.gerir', p_area) then raise exception 'Você não tem permissão nesta área.'; end if;
   select webhook_url into hook from areas_discord where area_id = p_area;
   if hook is null then raise exception 'Salve o webhook antes de testar.'; end if;
   perform net.http_post(url := hook,

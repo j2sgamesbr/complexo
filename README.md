@@ -33,7 +33,8 @@ supabase/                arquivos do banco, em ordem
    2. `supabase/02_etapa2_aula.sql`: aula, material, questões, provas e avaliação prática, com o conteúdo da plataforma antiga.
    3. `supabase/03_gerador_ro.sql`: cadastro com senha e controle de uso do Gerador de R.O.
    4. `supabase/04_editor_cursos.sql`: histórico de alterações, imagens do material (Storage) e duplicar curso.
-   5. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
+   5. `supabase/05_perfis_permissao.sql`: perfis de permissão (o que cada pessoa pode fazer, por área) e exclusão de pessoas. Ele redefine as regras de segurança dos arquivos anteriores.
+   6. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
    Todos podem ser rodados de novo sem perder dados. Ao rodar de novo, mantenha a ordem.
 3. **Authentication → Sign In / Providers → Email**:
@@ -89,22 +90,32 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
 - **Histórico:** registra cada alteração, com quem fez e quando. "Ver" compara antes e depois, e "Voltar a como estava" ou "Restaurar" desfaz uma alteração, inclusive de algo que foi excluído.
 - **Duplicar curso:** copia o material, as questões e os critérios para um curso novo, na mesma área ou em outra que você supervisione. Serve, por exemplo, para fazer a versão da Academy de um curso. As turmas e os resultados não são copiados.
 
-## Quem pode o quê
+## Quem pode o quê: perfis de permissão
 
-| | Coordenação Geral | Supervisor da área | Instrutor da área | Estagiário |
-|---|:-:|:-:|:-:|:-:|
-| Ver a agenda de todas as áreas | ✓ | ✓ | ✓ | ✓ |
-| Programar turma | ✓ qualquer instrutor | ✓ qualquer instrutor da área | ✓ só para si | — |
-| Postar anúncio no Discord | ✓ | ✓ | ✓ | só se for auxiliar da turma |
-| Conduzir a aula (presença, liberar, avaliar) | ✓ | ✓ turmas da área | ✓ as suas turmas | só como auxiliar da turma |
-| Editar material, questões e critérios | ✓ | ✓ | ver | ver |
-| Histórico do curso e duplicar curso | ✓ | ✓ (área dele) | — | — |
-| Relatórios | tudo | a área + as suas turmas | as suas turmas | as turmas em que foi auxiliar |
-| Cursos, modelos de anúncio e webhook da área | ✓ | ✓ | — | — |
-| Controle do Gerador de R.O. | ✓ ver, bloquear, redefinir senha e excluir | ✓ ver | — | — |
-| Incluir instrutores e estagiários na área | ✓ | ✓ | — | — |
-| Nomear supervisores e coordenadores | ✓ | — | — | — |
-| Aprovar ou bloquear acessos | ✓ | ✓ (exceto coordenadores) | — | — |
+O que cada pessoa pode fazer vem do **perfil de permissão** que ela tem em cada área (Cursos, Academy). A **Coordenação Geral** tem todas as permissões, sempre.
+
+- **Perfis de permissão** (menu Gestão, só a Coordenação Geral): cada perfil é um pacote de permissões. Já vêm três prontos, que podem ser editados: **Supervisor**, **Instrutor** e **Estagiário**. Você pode criar outros (ex.: "Instrutor sênior", "Monitor"), duplicar e excluir os que não estão em uso. Mudar um perfil vale na hora para todos que o usam.
+- **Equipe**: em cada área, escolha o perfil da pessoa. O botão **⚙** dá ou tira permissões **só daquela pessoa, naquela área**, sem mexer no perfil. Pessoas com ajustes aparecem como "⚙ ajustado".
+- Quem tem **Montar a equipe da área** (o Supervisor, por padrão) só atribui perfis e permissões que ele próprio tem, e não nomeia outros gestores de equipe nem mexe na Coordenação.
+- **Excluir pessoa** (só a Coordenação Geral): apaga o login e as funções. Quem já deu aula não pode ser excluído, para não perder o histórico: nesse caso, use **Bloquear**.
+
+| Permissão | O que libera | Supervisor | Instrutor | Estagiário |
+|---|---|:-:|:-:|:-:|
+| Ver a agenda | agenda e turmas de todas as áreas | ✓ | ✓ | ✓ |
+| Programar as próprias turmas | programar tendo a si mesmo como instrutor | ✓ | ✓ | — |
+| Gerenciar todas as turmas da área | programar para qualquer instrutor, editar, excluir, conduzir e postar qualquer turma da área | ✓ | — | — |
+| Conduzir as próprias aulas | chamada, liberar conteúdo e avaliação, lançar notas nas turmas em que é instrutor ou auxiliar | ✓ | ✓ | ✓ |
+| Postar no Discord | anúncio e resultado das turmas em que é instrutor ou auxiliar | ✓ | ✓ | ✓ |
+| Ver material e avaliações | material, questões (com gabarito) e critérios práticos | ✓ | ✓ | ✓ |
+| Editar cursos | cursos, material, questões, critérios, imagens, duplicar | ✓ | — | — |
+| Modelos e webhook do Discord | modelos de anúncio, webhook e cargo da área | ✓ | — | — |
+| Relatórios de toda a área | sem ela, só os relatórios das próprias turmas | ✓ | — | — |
+| Montar a equipe da área | incluir pessoas na área e escolher o perfil delas | ✓ | — | — |
+| Aprovar e bloquear acessos | aprovar, recusar, bloquear e reativar pedidos de acesso | ✓ | — | — |
+| Ver o controle do Gerador de R.O. | quem usa e quantos relatórios copiou | ✓ | — | — |
+| Gerenciar o Gerador de R.O. | bloquear, redefinir senha e excluir cadastros | — | — | — |
+
+As áreas, a Coordenação Geral e os perfis de permissão são sempre da Coordenação Geral. As regras valem no banco (não só na tela): ninguém consegue burlar pelo navegador.
 
 ## Segurança
 
