@@ -11,7 +11,7 @@ Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 - **Aula:** presença, liberação do conteúdo e da avaliação teórica (embaralhada por aluno, corrigida no servidor), avaliação prática (checklist ou repetição), nova tentativa, resultado no Discord.
 - **Conteúdo dos cursos:** material de estudo, questões e critérios práticos editáveis pela supervisão e pela coordenação. Tem barra de formatação, imagens e vídeos do YouTube, histórico com restauração, duplicar curso e importação de material do Word. O conteúdo da plataforma antiga (Acompanhamento e Modulação e Mapeamento) já vem migrado.
 - **Relatórios:** indicadores, alunos por mês, aprovação por curso, instrutores, questões com mais erros, avaliação prática, histórico de cada aluno e exportação em CSV, conforme a permissão de cada um.
-- **Gerador de R.O.:** abre com pré-cadastro (patente, nome e passaporte). Cada acesso e cada relatório copiado ficam registrados para a Coordenação.
+- **Gerador de R.O.:** entrada com passaporte e senha pessoal, criada no primeiro acesso (com patente e nome). Cada acesso e cada relatório copiado ficam registrados para a Coordenação.
 
 ```
 site/index.html          painel da equipe
@@ -31,7 +31,7 @@ supabase/                arquivos do banco, em ordem
 2. Rode os arquivos **nesta ordem**, um de cada vez. Para cada um: cole o arquivo inteiro e clique em **Run**. O resultado esperado é "Success. No rows returned".
    1. `supabase/01_etapa1.sql`: equipe, agenda, inscrições, Discord e lembretes.
    2. `supabase/02_etapa2_aula.sql`: aula, material, questões, provas e avaliação prática, com o conteúdo da plataforma antiga.
-   3. `supabase/03_gerador_ro.sql`: pré-cadastro e controle de uso do Gerador de R.O.
+   3. `supabase/03_gerador_ro.sql`: cadastro com senha e controle de uso do Gerador de R.O.
    4. `supabase/04_editor_cursos.sql`: histórico de alterações, imagens do material (Storage) e duplicar curso.
    5. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
@@ -110,7 +110,7 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
 
 - As notas são calculadas no banco, e o gabarito nunca vai para o navegador do aluno.
 - O aluno só entra na aula com a chave pessoal dele. Quem sabe apenas o passaporte de alguém não consegue a chave, nem alterar ou cancelar a inscrição dessa pessoa: isso só funciona no aparelho em que ela se inscreveu (ou pelo link pessoal que o instrutor passa).
-- Gerador de R.O.: um passaporte já cadastrado só entra em outro aparelho se a Coordenação clicar em **Liberar novo aparelho** no painel. Isso vale para uma entrada. Assim ninguém usa o gerador em nome de outro.
+- Gerador de R.O.: cada cadastro tem uma senha pessoal, guardada só como hash (bcrypt) no banco. Com passaporte e senha, a pessoa entra em qualquer aparelho, e o aparelho lembra o login até ela clicar em **sair**. Depois de 5 senhas erradas, o passaporte trava por 15 minutos. Se alguém esquecer a senha, a Coordenação clica em **Redefinir senha**: no próximo acesso a pessoa cria uma nova, e os outros aparelhos dela são desconectados.
 - Imagens do material: qualquer um abre uma imagem pelo endereço dela, mas ninguém de fora consegue listar a pasta.
 - Webhooks do Discord ficam só no banco, visíveis para Coordenação e supervisores da área.
 - Só a chave pública (anon) vai no site. A `service_role` nunca deve ser usada aqui.

@@ -148,7 +148,7 @@ function supabaseDB() {
     async duplicarCurso(id, area, nome, sigla) { return ok(await (await c()).rpc('duplicar_curso', { p_curso: id, p_area: area, p_nome: nome, p_sigla: sigla || null })); },
 
     // ---- etapa 4: gerador de R.O.
-    async roEntrar(d) { return ok(await (await c()).rpc('ro_entrar', { p_patente: d.patente, p_nome: d.nome, p_passaporte: d.passaporte })); },
+    async roEntrar(d) { const r = ok(await (await c()).rpc('ro_entrar', { p_patente: d.patente, p_nome: d.nome, p_passaporte: d.passaporte, p_senha: d.senha })); if (r && r.erro) throw new Error(r.erro); return r; },
     async roAcesso(chave) { return ok(await (await c()).rpc('ro_acesso', { p_chave: chave })); },
     async roUso(chave, tipo, detalhe) { return ok(await (await c()).rpc('ro_uso', { p_chave: chave, p_tipo: tipo, p_detalhe: detalhe || '' })); },
     async roUsuarios() { return ok(await (await c()).from('ro_usuarios').select(RO_COLS).order('ultimo_acesso', { ascending: false, nullsFirst: false })); },
@@ -444,13 +444,15 @@ function demoDB() {
       const pass = String(d.passaporte || '').trim().toUpperCase();
       if (!/^[0-9A-Z-]{1,12}$/.test(pass)) throw new Error('Passaporte inválido: use só números e letras.'); if ((d.nome || '').trim().length < 2) throw new Error('Informe seu nome no jogo.'); if ((d.patente || '').length < 2) throw new Error('Selecione sua patente.');
       let u = D.ro_usuarios.find(x => x.passaporte === pass);
+      const sen = String(d.senha || ''); if (sen.length < 4 || sen.length > 72) throw new Error('A senha precisa ter de 4 a 72 caracteres.');
       if (u && u.status === 'BLOQUEADO') throw new Error('Seu acesso ao Gerador de R.O. está bloqueado. Fale com a Coordenação.');
-      if (u && !u.reentrada_liberada) throw new Error('Este passaporte já tem cadastro no gerador. Use o aparelho em que você se cadastrou, ou peça à Coordenação para liberar um novo aparelho.');
-      if (u) Object.assign(u, { nome: d.nome.trim(), patente: d.patente, reentrada_liberada: false }); else { u = { id: uuid(), chave: uuid(), passaporte: pass, nome: d.nome.trim(), patente: d.patente, status: 'ATIVO', criado_em: agora(), ultimo_acesso: null, acessos: 0, copias: 0, reentrada_liberada: false }; D.ro_usuarios.push(u); }
+      if (u && !u.reentrada_liberada && u.senha && u.senha !== sen) throw new Error('Senha incorreta.'); // demonstração: sem travamento por tentativas
+      if (u) Object.assign(u, { nome: d.nome.trim(), patente: d.patente, senha: (u.reentrada_liberada || !u.senha) ? sen : u.senha, chave: u.reentrada_liberada ? uuid() : u.chave, reentrada_liberada: false });
+      else { u = { id: uuid(), chave: uuid(), passaporte: pass, nome: d.nome.trim(), patente: d.patente, senha: sen, status: 'ATIVO', criado_em: agora(), ultimo_acesso: null, acessos: 0, copias: 0, reentrada_liberada: false }; D.ro_usuarios.push(u); }
       return { chave: u.chave, nome: u.nome, patente: u.patente, passaporte: u.passaporte };
     }),
     roAcesso: (chave) => op(() => {
-      const u = D.ro_usuarios.find(x => x.chave === chave); if (!u) throw new Error('Cadastro não encontrado. Faça o pré-cadastro de novo.');
+      const u = D.ro_usuarios.find(x => x.chave === chave); if (!u) throw new Error('Sua sessão expirou. Entre de novo com seu passaporte e senha.');
       if (u.status === 'BLOQUEADO') throw new Error('Seu acesso ao Gerador de R.O. está bloqueado. Fale com a Coordenação.');
       u.ultimo_acesso = agora(); u.acessos++; D.ro_usos.push({ id: D.ro_usos.length + 1, usuario_id: u.id, quando: agora(), tipo: 'ACESSO', detalhe: '' });
       return { nome: u.nome, patente: u.patente, passaporte: u.passaporte };
@@ -460,10 +462,10 @@ function demoDB() {
       const ult = D.ro_usos.filter(x => x.usuario_id === u.id && x.tipo !== 'ACESSO').pop(); if (ult && Date.now() - new Date(ult.quando).getTime() < 5000) return false;
       D.ro_usos.push({ id: D.ro_usos.length + 1, usuario_id: u.id, quando: agora(), tipo, detalhe: String(detalhe || '').slice(0, 120) }); u.copias++; u.ultimo_acesso = agora(); return true;
     }),
-    roUsuarios: () => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usuarios.map(({ chave, ...u }) => u).sort((a, b) => String(b.ultimo_acesso || '').localeCompare(String(a.ultimo_acesso || ''))); }),
+    roUsuarios: () => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usuarios.map(({ chave, senha, ...u }) => u).sort((a, b) => String(b.ultimo_acesso || '').localeCompare(String(a.ultimo_acesso || ''))); }),
     roUsos: (de) => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usos.filter(x => x.quando >= de).sort((a, b) => b.quando.localeCompare(a.quando)); }),
-    roStatus: (id, status) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.status = status; const { chave, ...r } = u; return r; }),
-    roLiberar: (id) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.reentrada_liberada = true; const { chave, ...r } = u; return r; }),
+    roStatus: (id, status) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.status = status; const { chave, senha, ...r } = u; return r; }),
+    roLiberar: (id) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.reentrada_liberada = true; const { chave, senha, ...r } = u; return r; }),
     excluirInscricao: (id) => op(() => { const i = D.inscricoes.find(x => x.id === id); const t = D.turmas.find(x => x.id === i.turma_id); exige(gere(areaCurso(t.curso_id)) || t.instrutor_id === D.eu); D.inscricoes = D.inscricoes.filter(x => x.id !== id); return true; }),
     assinar(tid, cb) {
       const foto = () => JSON.stringify([D.inscricoes.filter(i => i.turma_id === tid), D.provas.filter(p => p.turma_id === tid).length, D.avaliacoes.filter(a => a.turma_id === tid)]);

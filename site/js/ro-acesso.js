@@ -1,4 +1,4 @@
-// Portão do Gerador de R.O.: pré-cadastro (patente, nome, passaporte) e registro de uso para controle.
+// Portão do Gerador de R.O.: cadastro com senha pessoal (patente, nome, passaporte, senha) e registro de uso para controle.
 import { db, DEMO } from './db.js';
 
 const PATENTES = ['Recruta', 'Soldado', 'Cabo', '3º Sargento', '2º Sargento', '1º Sargento', 'Subtenente', 'Aspirante', '2º Tenente', '1º Tenente', 'Capitão', 'Major', 'Tenente-Coronel', 'Coronel'];
@@ -20,6 +20,7 @@ css.textContent = `
 #ro-portao .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 #ro-portao button { padding: 11px; border-radius: 8px; border: 0; background: linear-gradient(180deg, #d8b45c, #b48a2c); color: #1c1404; font-weight: 800; font-size: 15px; cursor: pointer; }
 #ro-portao button:disabled { opacity: .6; }
+#ro-portao .dica { font-size: 12px; font-weight: 400; color: rgba(238,242,250,.6); }
 #ro-portao .err { color: #ff8a80; font-size: 13px; min-height: 1em; text-align: center; }
 #ro-portao .demo { font-size: 12px; text-align: center; color: #d8b45c; }
 #ro-portao .assin { text-align: center; font-size: 12px; color: rgba(238,242,250,.6); line-height: 1.5; }
@@ -40,10 +41,12 @@ function formulario(erro) {
   portao.innerHTML = `<form class="cx" novalidate>
     <img src="img/brasao-96.png" alt="Brasão do BPE">
     <h1>Gerador de R.O.</h1>
-    <p>Para usar o gerador, faça um pré-cadastro rápido. Ele serve só para a Coordenação saber quem está usando; você faz uma vez neste aparelho.</p>
+    <p>Entre com seu passaporte e sua senha pessoal. Na primeira vez, o cadastro é criado com a senha que você escolher. Ele serve para a Coordenação saber quem está usando.</p>
     <div class="g2"><label>Patente<select id="ro-pat"><option value="">Selecione</option>${PATENTES.map(p => `<option${p === u.patente ? ' selected' : ''}>${p}</option>`).join('')}</select></label>
-    <label>Passaporte<input id="ro-pass" inputmode="numeric" maxlength="12" autocomplete="off"></label></div>
+    <label>Passaporte<input id="ro-pass" name="username" inputmode="numeric" maxlength="12" autocomplete="username"></label></div>
     <label>Nome no jogo<input id="ro-nome" maxlength="60" autocomplete="off"></label>
+    <label>Senha pessoal<input id="ro-senha" name="password" type="password" maxlength="72" autocomplete="current-password">
+      <span class="dica">Primeira vez? Crie uma senha de pelo menos 4 caracteres e guarde. Nas próximas, use a mesma, em qualquer aparelho. Esqueceu? Peça à Coordenação para redefinir.</span></label>
     <div class="err" id="ro-err"></div>
     <button type="submit">Entrar no gerador</button>
     <div class="assin">Desenvolvido por <b>Marreta | @J2Sgames</b><br>Discord: <b>@J2Sgames</b> · <a href="https://kick.com/j2sgames" target="_blank" rel="noopener">Kick</a></div>
@@ -54,9 +57,10 @@ function formulario(erro) {
   portao.querySelector('#ro-err').textContent = erro || '';
   portao.querySelector('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const d = { patente: portao.querySelector('#ro-pat').value, passaporte: portao.querySelector('#ro-pass').value.trim(), nome: portao.querySelector('#ro-nome').value.trim() };
+    const d = { patente: portao.querySelector('#ro-pat').value, passaporte: portao.querySelector('#ro-pass').value.trim(), nome: portao.querySelector('#ro-nome').value.trim(), senha: portao.querySelector('#ro-senha').value };
     const err = portao.querySelector('#ro-err'), bt = portao.querySelector('button');
     if (!d.patente || !d.passaporte || !d.nome) { err.textContent = 'Preencha patente, passaporte e nome.'; return; }
+    if (d.senha.length < 4) { err.textContent = 'Informe sua senha (na primeira vez, crie uma com pelo menos 4 caracteres).'; return; }
     bt.disabled = true; err.textContent = '';
     try {
       const r = await db.roEntrar(d); gravar(r);
@@ -73,9 +77,9 @@ function liberar(u) {
   const h = document.querySelector('header');
   if (h && !document.getElementById('ro-eu')) {
     const s = document.createElement('span'); s.id = 'ro-eu';
-    s.innerHTML = '👤 <b></b> <a title="Usar outro cadastro neste aparelho">trocar</a>';
+    s.innerHTML = '👤 <b></b> <a title="Sair deste aparelho. Para entrar de novo, use passaporte e senha.">sair</a>';
     s.querySelector('b').textContent = `${u.patente} ${u.nome}`;
-    s.querySelector('a').addEventListener('click', () => { gravar(null); location.reload(); });
+    s.querySelector('a').addEventListener('click', () => { const v = ler() || {}; gravar({ patente: v.patente, nome: v.nome, passaporte: v.passaporte }); location.reload(); }); // sai, mas deixa os dados preenchidos para a próxima entrada
     h.insertBefore(s, document.getElementById('btnNovo'));
   }
 }
