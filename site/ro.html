@@ -3,319 +3,606 @@
 <head>
 <meta charset="UTF-8">
 <meta name="author" content="Marreta | @J2Sgames">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060c1a">
 <link rel="icon" type="image/png" href="img/brasao-96.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,500..900&family=Manrope:wght@400..800&family=JetBrains+Mono:wght@500&display=swap">
 <script src="config.js?v=dev"></script>
 <title>Gerador de R.O. – by Marreta | @J2Sgames</title>
 <style>
-  :root{--bg:#0f1318;--card:#171d25;--line:#273141;--txt:#e6ebf2;--mut:#8b97a8;--acc:#2f7cf6;--ok:#22a06b;--warn:#d9822b}
+  /* Mesma identidade da Plataforma BPE: azul-marinho do brasão, dourado como acento único */
+  :root{
+    --bg:#080e1c;--card:#0f182b;--raised:#16223a;--sunk:#0b1324;--line:#1f2c45;--line-2:#2c3b59;
+    --txt:#e8edf6;--txt2:#bcc7d8;--mut:#8d9ab0;
+    --gold:#d8b45c;--gold-ink:#e5c374;--gold-soft:#2a2312;--on-gold:#1c1404;--acc:var(--gold);
+    --ok:#4cc38a;--warn:#f1b54a;--bad:#ff8a80;--info:#8db4ff;
+    --hdr:58px;--ind:0px;--r:12px;
+    --f-body:"Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --f-disp:"Archivo","Segoe UI",system-ui,sans-serif;
+    --f-mono:"JetBrains Mono",Consolas,"Cascadia Mono",monospace;
+    color-scheme:dark;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
-  header{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:#121820;position:sticky;top:0;z-index:5;flex-wrap:wrap}
-  header h1{font-size:16px;margin:0 8px 0 0}
-  .grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;padding:14px}
-  @media (max-width:980px){.grid{grid-template-columns:1fr}}
-  fieldset{border:1px solid var(--line);border-radius:10px;background:var(--card);margin:0 0 12px;padding:10px 12px}
-  legend{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:0 6px}
+  html{scroll-padding-top:calc(var(--hdr) + var(--ind) + 12px)}
+  body{margin:0;min-height:100vh;color:var(--txt);font:14.5px/1.5 var(--f-body);-webkit-font-smoothing:antialiased;
+    background:radial-gradient(90% 50% at 0% 0%,rgba(29,63,134,.28),transparent 70%),var(--bg) fixed}
   [hidden]{display:none!important}
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0}
+  a{color:var(--info)}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+  /* ---------- topo ---------- */
+  header{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;
+    background:rgba(6,12,26,.94);backdrop-filter:blur(8px);border-bottom:1px solid rgba(216,180,92,.35)}
+  .marca{display:flex;align-items:center;gap:10px;margin-right:6px;min-width:0}
+  .marca img{width:34px;height:34px;flex:none}
+  .marca b{display:block;font:800 17px/1.1 var(--f-disp);font-stretch:112%;letter-spacing:.01em;white-space:nowrap}
+  .marca small{display:block;color:var(--mut);font-size:11.5px;white-space:nowrap}
+  .seg{display:flex;gap:2px;padding:3px;background:var(--sunk);border:1px solid var(--line);border-radius:999px}
+  .seg .chip span{border:0;background:transparent;padding:5px 13px;font-weight:700}
+  header .esp{flex:1}
+  .seg i{font-style:normal}
+  #ro-eu{margin-right:2px}
+  #ro-eu b{display:inline-block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+
+  /* ---------- controles ---------- */
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+  .chip{position:relative;display:inline-flex}
+  .chip input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+  .chip span,.chipb{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border:1px solid var(--line-2);border-radius:999px;cursor:pointer;
+    user-select:none;background:var(--sunk);color:var(--txt2);font:600 13.5px/1.25 var(--f-body);transition:background .12s,border-color .12s,color .12s}
+  .chip span:hover,.chipb:hover{border-color:var(--gold);color:var(--txt)}
+  .chip input:checked+span{background:var(--gold);border-color:var(--gold);color:var(--on-gold);font-weight:800}
+  .chip input:focus-visible+span{outline:2px solid var(--gold);outline-offset:2px}
+  .chip span b{font-family:var(--f-mono);font-size:12px}
+  .chipb{min-height:0}
+  input[type=text],input[type=search],input[type=date],input[type=time],textarea,select{width:100%;min-height:38px;background:var(--sunk);
+    border:1px solid var(--line-2);color:var(--txt);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}
+  textarea{resize:vertical;line-height:1.5}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(216,180,92,.16)}
+  input::placeholder,textarea::placeholder{color:#64728a}
+  input[type=checkbox]{accent-color:var(--gold)}
+  button{background:var(--raised);color:var(--txt);border:1px solid var(--line-2);border-radius:8px;padding:7px 13px;min-height:36px;
+    font:600 13.5px/1.2 var(--f-body);cursor:pointer}
+  button:hover{border-color:var(--gold)}
+  button.pri{background:linear-gradient(180deg,#e2c06a,#b48a2c);border-color:#b48a2c;color:var(--on-gold);font-weight:800}
+  button.pri:hover{filter:brightness(1.07)}
+  button.ghost{background:transparent}
+  button.sm{padding:4px 10px;min-height:30px;font-size:12.5px}
+  button.perigo{color:var(--bad)}
+  button.lnk{all:unset;cursor:pointer;color:var(--gold-ink);text-decoration:underline;font-weight:700}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
   .row>*{flex:1 1 120px}
   .row>.fit{flex:0 0 auto}
-  input[type=text],input[type=date],input[type=time],textarea,select{width:100%;background:#0e141b;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 8px;font:inherit}
-  textarea{resize:vertical}
-  input:focus,textarea:focus{outline:none;border-color:var(--acc)}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
-  .chip input{display:none}
-  .chip span{display:inline-block;padding:5px 11px;border:1px solid var(--line);border-radius:999px;cursor:pointer;user-select:none;background:#0e141b}
-  .chip input:checked+span{background:var(--acc);border-color:var(--acc);color:#fff}
-  .chip span:hover{border-color:var(--acc)}
-  .sub{margin-left:14px;padding-left:10px;border-left:2px solid var(--line)}
-  button{background:#223044;color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:6px 12px;font:inherit;cursor:pointer}
-  button:hover{border-color:var(--acc)}
-  button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
-  button.okb{background:var(--ok);border-color:var(--ok)}
-  button.sm{padding:3px 8px;font-size:12px}
-  .item{display:grid;grid-template-columns:26px 170px 1fr;align-items:center;gap:6px;margin:3px 0}
-  .item input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
-  .mut{color:var(--mut);font-size:12px}
-  .out{position:sticky;top:64px;align-self:start}
-  #out{min-height:520px;height:calc(100vh - 170px);font:13px/1.45 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap}
-  .dynrow{display:flex;gap:6px;margin:4px 0;align-items:center}
-  .dynrow input[type=text]{flex:1}
-  .dynrow label{white-space:nowrap;font-size:12px;color:var(--mut)}
-  dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:12px;width:min(820px,95vw);max-height:90vh}
-  dialog::backdrop{background:#000a}
-  dialog label.t{display:block;color:var(--mut);font-size:12px;margin:10px 0 3px}
-  #toast{position:fixed;right:18px;bottom:18px;background:var(--ok);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
-  #toast.on{opacity:1}
-  .cpGrid{display:flex;flex-wrap:wrap;gap:5px;max-height:190px;overflow-y:auto;margin:6px 0;padding:2px}
-  .cpb{padding:4px 9px;font-size:12.5px;border-radius:7px;background:#0e141b;text-align:left}
-  .cpb small{color:var(--mut);margin-left:4px}
-  .cpb.on{border-color:var(--ok);background:#13301f}
-  .selrow{display:grid;grid-template-columns:1fr 24px 28px 24px 150px 26px;gap:5px;align-items:center;padding:3px 6px;border-radius:6px;background:#0e141b;margin:3px 0}
-  .selrow button{padding:0;height:22px}
-  .selrow b{text-align:center}
-  #cpTot{margin:6px 0;padding:6px 10px;border-radius:7px;background:#13233a;border:1px solid #24406a;font-weight:600}
+  .mut{color:var(--mut);font-size:12.5px}
+  .lbl{display:block;color:var(--mut);font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 6px}
+  .blk-c>.lbl:first-child,.blk-c>:first-child .lbl:first-child{margin-top:4px}
+  .sub{margin-left:12px;padding-left:10px;border-left:2px solid var(--line-2)}
+  kbd{background:var(--sunk);border:1px solid var(--line-2);border-radius:4px;padding:0 5px;font:11px var(--f-mono)}
+  .info{margin:10px 0;padding:8px 11px;border-left:3px solid var(--warn);background:#2a2113;border-radius:7px;font-size:12.5px;color:#f3dfb4}
+  .grp{color:var(--mut);font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin:12px 0 4px}
+
+  /* ---------- estrutura ---------- */
+  .app{display:grid;gap:16px;padding:16px;max-width:1720px;margin:0 auto;align-items:start;
+    grid-template-columns:200px minmax(0,1fr) minmax(360px,.85fr)}
+  main{min-width:0}
+  #indice{position:sticky;top:calc(var(--hdr) + 16px);display:flex;flex-direction:column;gap:2px}
+  .ind-t{color:var(--mut);font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin:2px 8px 6px}
+  #indice a{display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:9px;align-items:center;padding:7px 8px;border-radius:10px;
+    color:var(--txt2);text-decoration:none;border:1px solid transparent}
+  #indice a .tt{font-weight:700;font-size:13.5px;line-height:1.2}
+  #indice a small{grid-column:2;color:var(--mut);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #indice a:hover{background:var(--card)}
+  #indice a.on{background:var(--card);border-color:var(--line-2);color:var(--txt)}
+  .st{grid-row:span 2;width:24px;height:24px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:11.5px;font-weight:800;
+    border:2px solid var(--line-2);color:var(--mut)}
+  [data-st=ok] .st{background:var(--ok);border-color:var(--ok);color:#06210f}
+  [data-st=falta] .st{border-color:var(--warn);color:var(--warn)}
+
+  /* ---------- blocos ---------- */
+  .blk{background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin:0 0 12px;scroll-margin-top:calc(var(--hdr) + var(--ind) + 12px)}
+  .blk[data-st=falta]{box-shadow:inset 3px 0 0 var(--warn)}
+  .blk-h{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:11px;width:100%;padding:12px 14px;cursor:pointer;border-radius:var(--r)}
+  .blk-h:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+  .blk-h .tt{font:750 15.5px/1.2 var(--f-disp);font-stretch:108%;white-space:nowrap}
+  .blk-h .rs{flex:1;min-width:0;text-align:right;color:var(--mut);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .blk-h .chev{width:18px;text-align:center;color:var(--mut);transition:transform .15s}
+  .blk-h .chev::before{content:"▾"}
+  .blk.fechado .chev{transform:rotate(-90deg)}
+  .blk.fechado .blk-c{display:none}
+  .blk-c{padding:0 14px 14px}
+
+  .occ-sel{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--gold);background:var(--gold-soft);border-radius:10px}
+  .occ-sel div{flex:1;min-width:0}
+  .occ-sel small{display:block;color:var(--gold-ink);font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
+  .occ-sel b{font:750 16px/1.25 var(--f-disp)}
+  .dh{align-items:flex-end;margin-top:12px}
+  .campo .lbl{margin:0 0 5px}
+
+  .dynrow{display:flex;gap:6px;margin:6px 0;align-items:center;flex-wrap:wrap}
+  .dynrow input[type=text]{flex:1 1 140px;width:auto}
+  .dynrow label{white-space:nowrap;font-size:12.5px;color:var(--mut);display:inline-flex;gap:5px;align-items:center}
+
+  #itensBox{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px}
+  .item{display:flex;flex-wrap:wrap;align-items:center;gap:6px 9px;padding:8px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--sunk);cursor:pointer}
+  .item input[type=checkbox]{width:18px;height:18px;margin:0}
+  .item span{flex:1;font-weight:700;font-size:13.5px}
+  .item input[type=text]{display:none;flex-basis:100%;min-height:34px;padding:6px 9px}
+  .item:has(input:checked){border-color:var(--gold);background:var(--gold-soft)}
+  .item:has(input:checked) input[type=text]{display:block}
+
+  .cpGrid{display:flex;flex-wrap:wrap;gap:5px;max-height:260px;overflow-y:auto;margin:8px 0;padding:2px}
+  .cpb{padding:5px 10px;min-height:0;font-size:12.5px;border-radius:8px;background:var(--sunk);text-align:left;font-weight:600}
+  .cpb small{color:var(--mut);margin-left:5px;font-weight:500}
+  .cpb.on{border-color:var(--ok);background:#10301f}
+  .selrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border-radius:9px;background:var(--sunk);border:1px solid var(--line);margin:5px 0}
+  .selrow>span:first-child{flex:1 1 170px;font-weight:700}
+  .selrow button{min-height:28px;padding:0 10px}
+  .selrow b{min-width:22px;text-align:center}
+  .selrow .mut{min-width:140px;text-align:right}
+  #cpTot{margin:8px 0;padding:8px 11px;border-radius:8px;background:#13233a;border:1px solid #24406a;font-weight:700;font-size:13.5px}
   #cpTot:empty{display:none}
-  .grp{color:var(--mut);font-size:11.5px;margin:8px 0 2px;font-weight:600}
-  .info{margin:8px 0;padding:7px 10px;border-left:3px solid var(--warn);background:#2a2113;border-radius:6px;font-size:12.5px}
-  .prev{display:flex;gap:8px;align-items:center;margin-top:8px;padding:8px 10px;background:#0e141b;border:1px dashed var(--line);border-radius:7px}
-  .prev code{flex:1;font:13px Consolas,monospace;white-space:pre-wrap;word-break:break-word}
-  kbd{background:#0e141b;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:11px}
+  .simnao{display:grid;grid-template-columns:62px auto minmax(0,1fr);gap:8px;align-items:center;margin:6px 0}
+
+  /* ---------- saída ---------- */
+  .out{position:sticky;top:calc(var(--hdr) + var(--ind) + 16px);display:flex;flex-direction:column;gap:10px;
+    height:calc(100vh - var(--hdr) - var(--ind) - 32px);min-height:460px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+  .out-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  #btnCopy{flex:1 1 200px;min-height:46px;font-size:15.5px}
+  #cnt{font-size:13px}
+  .falta{padding:8px 11px;border-radius:8px;font-size:13px;background:#33270f;border:1px solid #5a4416;color:#f6dca3}
+  .falta.ok{background:#10301f;border-color:#1d5a3a;color:#a6e9c7;font-weight:700}
+  .falta button{all:unset;cursor:pointer;color:var(--warn);font-weight:800;text-decoration:underline}
+  #out{flex:1;min-height:180px;resize:none;font:13px/1.5 var(--f-mono);white-space:pre-wrap;background:#060b16}
+  details.fmt{border:1px solid var(--line);border-radius:9px;padding:6px 10px}
+  details.fmt summary{cursor:pointer;color:var(--mut);font-size:12.5px;font-weight:800}
+  details.fmt[open] summary{margin-bottom:6px}
+  .atalhos{margin:0;text-align:center}
+  .prev{display:flex;gap:8px;align-items:center;margin-top:8px;padding:9px 11px;background:var(--sunk);border:1px dashed var(--line-2);border-radius:8px}
+  .prev code{flex:1;font:13px/1.45 var(--f-mono);white-space:pre-wrap;word-break:break-word;background:none;border:0;padding:0}
+
+  #barraMob{display:none;position:fixed;left:0;right:0;bottom:0;z-index:40;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    background:rgba(6,12,26,.97);border-top:1px solid var(--line-2)}
+  #barraMob button{flex:1;min-height:46px}
+  #barraMob .tab.on{border-color:var(--gold);color:var(--gold-ink);background:var(--gold-soft)}
+  #mobFalta{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;margin-left:4px;border-radius:999px;background:var(--warn);color:var(--on-gold);font-size:11.5px;font-weight:800}
+
+  #toast{position:fixed;right:18px;bottom:18px;z-index:60;background:var(--ok);color:#0b1324;padding:10px 16px;border-radius:9px;font-weight:800;
+    opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+  #toast.on{opacity:1}
+  footer{text-align:center;padding:4px 12px 18px}
+  footer a{color:inherit}
+
+  /* ---------- configurações ---------- */
+  dialog#dlg{padding:0;background:var(--card);color:var(--txt);border:1px solid var(--line-2);border-radius:14px;width:min(920px,96vw);
+    height:min(780px,92vh);max-height:92vh;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+  dialog#dlg[open]{display:flex;flex-direction:column}
+  dialog::backdrop{background:rgba(2,6,14,.72)}
+  .dlg-h{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+  .dlg-h h2{margin:0;font:800 19px/1.1 var(--f-disp);font-stretch:110%}
+  .dlg-h .esp{flex:1}
+  .tabs{display:flex;gap:2px;padding:0 12px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;flex:none}
+  .tabs button{all:unset;cursor:pointer;padding:11px 12px 9px;border-bottom:2px solid transparent;color:var(--mut);font-weight:800;font-size:13.5px;white-space:nowrap}
+  .tabs button:hover{color:var(--txt)}
+  .tabs button.on{color:var(--gold-ink);border-color:var(--gold)}
+  .tabs button:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+  .dlg-c{flex:1;overflow:auto;padding:16px 18px}
+  .dlg-c .lbl:first-child{margin-top:0}
+  .dlg-f{display:flex;gap:8px;align-items:center;padding:12px 18px;border-top:1px solid var(--line);flex-wrap:wrap}
+  .dlg-f .esp{flex:1}
+  .ajuda{margin:4px 0 8px}
+  .barra{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  .barra input{flex:1 1 220px;width:auto}
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+  .tag{display:inline-flex;align-items:center;gap:4px;padding:4px 5px 4px 11px;border-radius:999px;background:var(--raised);border:1px solid var(--line-2);font-size:13px;font-weight:600}
+  .tag button{all:unset;cursor:pointer;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;color:var(--mut);font-size:11px}
+  .tag button:hover{background:var(--bad);color:#2a0b08}
+  .emoR{display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px;align-items:center;margin:5px 0}
+  .emoR span{font-weight:700}
+  .oc{border:1px solid var(--line);border-radius:10px;margin:6px 0;background:var(--sunk)}
+  .oc.on{border-color:var(--gold)}
+  .oc-h{all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:center;width:100%;padding:9px 12px;cursor:pointer}
+  .oc-h:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+  .oc-h b{flex:1;min-width:0;font-weight:700}
+  .oc-h .cod{font:12px var(--f-mono);color:var(--gold-ink)}
+  .oc-f{display:grid;grid-template-columns:190px minmax(0,1fr);gap:8px 12px;padding:4px 12px 12px;align-items:start}
+  .oc-f label{font-weight:700;font-size:13px;padding-top:7px}
+  .oc-f label small{display:block;font-weight:500;color:var(--mut);font-size:11.5px;line-height:1.35}
+  .oc-acoes{grid-column:1/-1;display:flex;justify-content:space-between;gap:8px}
+  .cpR{display:grid;grid-template-columns:minmax(0,1fr) 84px 120px 34px;gap:6px;align-items:center;margin:4px 0}
+  .cpR.hd{color:var(--mut);font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+  .cpR input{min-height:34px;padding:6px 9px}
+  .regR{display:grid;grid-template-columns:200px minmax(0,1fr) 34px;gap:6px;align-items:center;margin:5px 0}
+  .vis-txt{font:12px/1.5 var(--f-mono)!important;min-height:360px}
+  code{font:12px var(--f-mono);background:var(--sunk);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+
+  /* ---------- tela única / segunda tela estreita ---------- */
+  @media (max-width:1179px){
+    .marca small,#btnCfg .rot{display:none}
+    .app{grid-template-columns:minmax(0,1fr) minmax(320px,.9fr)}
+    #indice{grid-column:1/-1;flex-direction:row;overflow-x:auto;top:var(--hdr);z-index:20;margin:-16px -16px 0;padding:8px 16px;gap:4px;
+      background:rgba(8,14,28,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--line);scrollbar-width:none}
+    #indice::-webkit-scrollbar{display:none}
+    #indice a{display:flex;gap:7px;white-space:nowrap;padding:5px 11px 5px 6px;border-color:var(--line);background:var(--card);flex:none}
+    #indice a small,.ind-t{display:none}
+    #indice a.on{border-color:var(--gold)}
+    #indice .st{width:22px;height:22px}
+  }
+  @media (max-width:999px){ #btnNovo .rot{display:none} }
+  /* ---------- celular ---------- */
+  @media (max-width:759px){
+    header{position:static;padding:8px 10px;gap:8px}
+    .rot,#ro-eu b{display:none!important}
+    header button{padding:6px 10px}
+    .seg{order:5;flex:1 1 100%}
+    .seg .chip{flex:1}
+    .seg .chip span{width:100%;justify-content:center;padding:6px 6px;font-size:13px}
+    .app{grid-template-columns:minmax(0,1fr);padding:12px 10px 92px;gap:10px}
+    #indice{margin:-12px -10px 0;padding:8px 10px}
+    body[data-tab=out] main,body[data-tab=out] #indice{display:none}
+    body:not([data-tab=out]) .out{display:none}
+    .out{position:static;height:calc(100dvh - var(--ind) - 96px);min-height:380px}
+    #barraMob{display:flex}
+    #toast{left:12px;right:12px;bottom:76px;text-align:center}
+    input[type=text],input[type=search],input[type=date],input[type=time],textarea,select{font-size:16px}
+    .blk-h{padding:12px}
+    .blk-c{padding:0 12px 12px}
+    .blk-h .rs{font-size:12px}
+    .selrow .mut{min-width:0;flex-basis:100%;text-align:left}
+    .simnao{grid-template-columns:54px auto}
+    .simnao input{grid-column:1/-1}
+    .atalhos{display:none}
+    dialog#dlg{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;margin:0;border:0}
+    .oc-f{grid-template-columns:1fr}
+    .oc-f label{padding-top:2px}
+    .cpR{grid-template-columns:minmax(0,1fr) 58px 92px 34px}
+    .regR{grid-template-columns:minmax(0,1fr) 34px}
+    .regR input[data-rf=subs]{grid-column:1/-1;grid-row:2}
+    .emoR{grid-template-columns:90px minmax(0,1fr)}
+  }
 </style>
 </head>
-<body>
+<body data-tab="form">
 <header>
-  <h1><img src="img/brasao-96.png" alt="" width="26" height="26" style="vertical-align:-7px;margin-right:6px">Gerador de R.O. <span class="mut" style="font-weight:400;font-size:12px">desenvolvido por <b>Marreta | @J2Sgames</b></span></h1>
-  <span class="mut">Modelo:</span>
-  <div class="chips" id="modeloBox">
-    <label class="chip"><input type="radio" name="modelo" value="bpm"><span>1º BPM Complexo</span></label>
+  <div class="marca"><img src="img/brasao-96.png" alt=""><div><b>Gerador de R.O.</b><small>BPE · desenvolvido por Marreta | @J2Sgames</small></div></div>
+  <div class="seg" id="modeloBox" role="radiogroup" aria-label="Modelo do relatório">
+    <label class="chip"><input type="radio" name="modelo" value="bpm"><span>1º BPM<i class="rot"> Complexo</i></span></label>
     <label class="chip"><input type="radio" name="modelo" value="bpe"><span>BPE</span></label>
     <label class="chip"><input type="radio" name="modelo" value="pm"><span>📻 PM</span></label>
   </div>
-  <div style="flex:1"></div>
-  <button id="btnNovo" title="Alt+N">🆕 Nova ocorrência</button>
-  <button id="btnCfg">⚙️ Configurações</button>
+  <div class="esp"></div>
+  <button id="btnNovo" class="ghost" title="Nova ocorrência (Alt+N)">🆕 <span class="rot">Nova ocorrência</span></button>
+  <button id="btnCfg" class="ghost" title="Configurações">⚙️ <span class="rot">Configurações</span></button>
 </header>
 
-<div class="grid">
-<div>
-  <fieldset>
-    <legend>Unidade</legend>
-    <div class="chips" id="unidBox"></div>
-    <div class="mut">Sua escolha fica salva para cada modelo (Complexo, BPE e PM).</div>
-  </fieldset>
+<div class="app">
+<nav id="indice" aria-label="Etapas"></nav>
+
+<main>
+  <section class="blk" id="b-unid" data-t="Unidade">
+    <div class="blk-c">
+      <div class="chips" id="unidBox"></div>
+      <div class="mut">Fica salva para cada modelo (Complexo, BPE e PM).</div>
+    </div>
+  </section>
+
 <form id="f" autocomplete="off" onsubmit="return false">
-
-  <fieldset>
-    <legend>Ocorrência (QRU)</legend>
-    <div id="occBox"></div>
-    <div id="occInfo" class="info" hidden></div>
-    <div class="row" id="occOutra" hidden>
-      <input type="text" id="occCod" placeholder="Código (ex: 10-99)" class="fit" style="width:140px">
-      <input type="text" id="occNome" placeholder="Nome da ocorrência">
-    </div>
-    <div class="row">
-      <div><span class="mut">Data</span><input type="date" id="data"></div>
-      <div><span class="mut">Horário da QRU ("Recebido às")</span><input type="time" id="hora"></div>
-      <button type="button" class="fit" id="btnAgora" style="margin-top:16px">🕒 Agora</button>
-    </div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Local</legend>
-    <div class="mut">Início</div>
-    <div class="chips" id="iniReg"></div>
-    <div class="chips sub" id="iniSub" hidden></div>
-    <input type="text" id="iniDet" placeholder="Rua / detalhe da notificação (opcional) – ex: Sustancia Road, Vitullo Ave x Kemeny St">
-    <div class="row" style="margin-top:8px">
-      <label class="fit"><input type="checkbox" id="mesmoLocal" checked> Fim no mesmo local do início</label>
-    </div>
-    <div id="fimBox" hidden>
-      <div class="mut">Fim</div>
-      <div class="chips" id="fimReg"></div>
-      <div class="chips sub" id="fimSub" hidden></div>
-      <input type="text" id="fimDet" placeholder="Detalhe do local de término (opcional)">
-    </div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Suspeito(s) / Grupo</legend>
-    <div id="suspBox"></div>
-    <button type="button" class="sm" id="addSusp">+ suspeito</button>
-    <div class="row"><input type="text" id="grupo" placeholder="Grupo / facção (ou deixe vazio = Não identificado)"></div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Veículo(s) envolvido(s)</legend>
-    <div id="veicBox"></div>
-    <button type="button" class="sm" id="addVeic">+ veículo</button>
-  </fieldset>
-
-  <fieldset>
-    <legend>Itens apreendidos</legend>
-    <div id="itensBox"></div>
-  </fieldset>
-
-  <fieldset>
-    <legend>Crimes / Multas (Código Penal) · Fiança · Alvará</legend>
-    <div id="cpSel"></div>
-    <div id="cpTot"></div>
-    <div id="cpSugBox" hidden><span class="mut">💡 Sugeridos pelas suas seleções (clique para adicionar):</span><div class="chips" id="cpSug"></div></div>
-    <input type="text" id="cpBusca" placeholder="🔎 Pesquisar crime no Código Penal... (Enter adiciona o 1º resultado)">
-    <div id="cpGrid" class="cpGrid"></div>
-    <input type="text" id="crimes" placeholder="Outros crimes/multas fora do código (texto livre, opcional)" style="margin-top:6px">
-    <div class="row" style="margin-top:8px">
-      <span class="fit mut" style="width:60px">Fiança</span>
-      <div class="chips fit">
-        <label class="chip"><input type="radio" name="fianca" value="nao" checked><span>Não</span></label>
-        <label class="chip"><input type="radio" name="fianca" value="sim"><span>Sim</span></label>
+  <section class="blk" id="b-occ" data-t="Ocorrência">
+    <div class="blk-c">
+      <div class="occ-sel" id="occAtual" hidden><div><small>Ocorrência escolhida</small><b id="occAtualNome"></b></div><button type="button" class="sm" id="occTrocar">Trocar</button></div>
+      <div id="occEscolha">
+        <input type="search" id="occBusca" placeholder="🔎 Buscar ocorrência (ex.: fleeca, tráfico, joalheria). Enter escolhe a primeira" aria-label="Buscar ocorrência">
+        <div id="occRecentes" hidden><div class="grp">Usadas recentemente</div><div class="chips" id="occRecBox"></div></div>
+        <div id="occBox"></div>
+        <div id="occVazio" class="mut" hidden>Nenhuma ocorrência com esse nome. Use <b>Outra…</b> para digitar.</div>
       </div>
-      <input type="text" id="fiancaVal" placeholder="Valor (ex: $25.000)">
-    </div>
-    <div class="row">
-      <span class="fit mut" style="width:60px">Alvará</span>
-      <div class="chips fit">
-        <label class="chip"><input type="radio" name="alvara" value="nao" checked><span>Não</span></label>
-        <label class="chip"><input type="radio" name="alvara" value="sim"><span>Sim</span></label>
+      <div id="occInfo" class="info" hidden></div>
+      <div class="row" id="occOutra" hidden>
+        <input type="text" id="occCod" placeholder="Código (ex.: 10-99)" class="fit" style="width:140px">
+        <input type="text" id="occNome" placeholder="Nome da ocorrência">
       </div>
-      <input type="text" id="alvaraDet" placeholder="Detalhe (ex: soltura pelo juiz X)">
+      <div class="row dh">
+        <label class="campo"><span class="lbl">Data</span><input type="date" id="data"></label>
+        <label class="campo"><span class="lbl">Horário da QRU ("recebido às")</span><input type="time" id="hora"></label>
+        <button type="button" class="fit" id="btnAgora">🕒 Agora</button>
+      </div>
     </div>
-  </fieldset>
+  </section>
 
-  <fieldset>
-    <legend>Policiais envolvidos</legend>
-    <div class="mut">Você: <b id="meuNome"></b> <span id="semNome" hidden style="color:var(--warn)">(defina seu nome em ⚙️ Configurações)</span></div>
-    <div class="chips" id="parcBox"></div>
-    <input type="text" id="outrosPol" placeholder="Outros policiais (separe por vírgula)">
-  </fieldset>
+  <section class="blk" id="b-local" data-t="Local">
+    <div class="blk-c">
+      <span class="lbl">Início</span>
+      <div class="chips" id="iniReg"></div>
+      <div class="chips sub" id="iniSub" hidden></div>
+      <input type="text" id="iniDet" placeholder="Rua ou detalhe (opcional). Ex.: Vitullo Ave x Kemeny St">
+      <div class="row" style="margin-top:10px">
+        <label class="fit"><input type="checkbox" id="mesmoLocal" checked> Terminou no mesmo local</label>
+      </div>
+      <div id="fimBox" hidden>
+        <span class="lbl">Fim</span>
+        <div class="chips" id="fimReg"></div>
+        <div class="chips sub" id="fimSub" hidden></div>
+        <input type="text" id="fimDet" placeholder="Detalhe do local onde terminou (opcional)">
+      </div>
+    </div>
+  </section>
 
-  <fieldset>
-    <legend>Relato / Descrição</legend>
-    <div class="mut">Como começou</div>
-    <div class="chips">
-      <label class="chip"><input type="radio" name="origem" value="denuncia" checked><span>📻 QRU / Chamado</span></label>
-      <label class="chip"><input type="radio" name="origem" value="alarme"><span>🚨 Alarme</span></label>
-      <label class="chip"><input type="radio" name="origem" value="qrt"><span>🆘 QRT (oficial ferido / reforço)</span></label>
-      <label class="chip"><input type="radio" name="origem" value="patrulha"><span>🚓 Patrulhamento (flagrante)</span></label>
-      <label class="chip"><input type="radio" name="origem" value="abordagem"><span>✋ Abordagem de rotina</span></label>
-      <label class="chip"><input type="radio" name="origem" value="apoio"><span>🤝 Apoio a outra unidade</span></label>
+  <section class="blk" id="b-como" data-t="Como foi">
+    <div class="blk-c">
+      <span class="lbl">Como começou</span>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="origem" value="denuncia" checked><span>📻 QRU / chamado</span></label>
+        <label class="chip"><input type="radio" name="origem" value="alarme"><span>🚨 Alarme</span></label>
+        <label class="chip"><input type="radio" name="origem" value="qrt"><span>🆘 QRT (oficial ferido / reforço)</span></label>
+        <label class="chip"><input type="radio" name="origem" value="patrulha"><span>🚓 Patrulhamento (flagrante)</span></label>
+        <label class="chip"><input type="radio" name="origem" value="abordagem"><span>✋ Abordagem de rotina</span></label>
+        <label class="chip"><input type="radio" name="origem" value="apoio"><span>🤝 Apoio a outra unidade</span></label>
+      </div>
+      <span class="lbl">O que aconteceu</span>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" name="ev" value="negociacao"><span>🗣️ Negociação</span></label>
+        <label class="chip"><input type="checkbox" name="ev" value="refem"><span>👥 Com refém</span></label>
+        <label class="chip"><input type="checkbox" name="ev" value="fugaVeic"><span>🚗 Fuga em veículo</span></label>
+        <label class="chip"><input type="checkbox" name="ev" value="fugaPe"><span>🏃 Fuga a pé</span></label>
+        <label class="chip"><input type="checkbox" name="ev" value="tiros"><span>🔫 Troca de tiros</span></label>
+        <label class="chip"><input type="checkbox" name="ev" value="rendeu"><span>🙌 Rendeu-se</span></label>
+        <label class="chip"><input type="checkbox" name="ev" value="resistiu"><span>💪 Resistiu à prisão</span></label>
+        <label class="chip"><input type="checkbox" name="ev" value="ferido"><span>🏥 Ferido → hospital</span></label>
+      </div>
+      <div class="mut">"Com refém" e fuga trocam sozinhos os crimes da ocorrência quando ela tem essas variações.</div>
     </div>
-    <div class="mut">O que aconteceu</div>
-    <div class="chips">
-      <label class="chip"><input type="checkbox" name="ev" value="negociacao"><span>🗣️ Negociação</span></label>
-      <label class="chip"><input type="checkbox" name="ev" value="refem"><span>👥 Com refém</span></label>
-      <label class="chip"><input type="checkbox" name="ev" value="fugaVeic"><span>🚗 Fuga em veículo</span></label>
-      <label class="chip"><input type="checkbox" name="ev" value="fugaPe"><span>🏃 Fuga a pé</span></label>
-      <label class="chip"><input type="checkbox" name="ev" value="tiros"><span>🔫 Troca de tiros</span></label>
-      <label class="chip"><input type="checkbox" name="ev" value="rendeu"><span>🙌 Rendeu-se</span></label>
-      <label class="chip"><input type="checkbox" name="ev" value="resistiu"><span>💪 Resistiu à prisão</span></label>
-      <label class="chip"><input type="checkbox" name="ev" value="ferido"><span>🏥 Ferido → hospital</span></label>
+  </section>
+
+  <section class="blk" id="b-envolv" data-t="Envolvidos">
+    <div class="blk-c">
+      <span class="lbl">Suspeitos</span>
+      <div id="suspBox"></div>
+      <button type="button" class="sm" id="addSusp">+ suspeito</button>
+      <input type="text" id="grupo" placeholder="Grupo / facção (vazio = Não identificado)" style="margin-top:8px">
+      <span class="lbl">Veículos</span>
+      <div id="veicBox"></div>
+      <button type="button" class="sm" id="addVeic">+ veículo</button>
     </div>
-    <div class="mut">Modo do texto</div>
-    <div class="chips">
-      <label class="chip"><input type="radio" name="relModo" value="auto" checked><span>🤖 Automático</span></label>
-      <label class="chip"><input type="radio" name="relModo" value="editar"><span>✏️ Editar o automático</span></label>
-      <label class="chip"><input type="radio" name="relModo" value="manual"><span>📝 Escrever manualmente</span></label>
+  </section>
+
+  <section class="blk" id="b-itens" data-t="Apreensões">
+    <div class="blk-c">
+      <div class="mut" style="margin-bottom:8px">Marque o que foi apreendido. O detalhe é opcional.</div>
+      <div id="itensBox"></div>
     </div>
-    <textarea id="relato" rows="7"></textarea>
-    <div class="row"><button type="button" class="sm fit" id="btnRegen">↻ Recarregar texto automático</button>
-      <span class="mut" id="modoHint"></span></div>
-    <div class="mut" style="margin-top:8px">Observações</div>
-    <textarea id="obs" rows="2" placeholder="Observações adicionais (opcional)"></textarea>
-  </fieldset>
+  </section>
+
+  <section class="blk" id="b-crimes" data-t="Crimes">
+    <div class="blk-c">
+      <div id="cpSel"></div>
+      <div id="cpTot"></div>
+      <div id="cpSugBox" hidden><span class="mut">💡 Sugeridos pelo que você marcou (toque para adicionar):</span><div class="chips" id="cpSug"></div></div>
+      <div class="row">
+        <input type="search" id="cpBusca" placeholder="🔎 Buscar no Código Penal. Enter adiciona o primeiro" aria-label="Buscar crime no Código Penal">
+        <button type="button" class="fit" id="cpTodos">Ver lista completa</button>
+      </div>
+      <div id="cpGrid" class="cpGrid" hidden></div>
+      <input type="text" id="crimes" placeholder="Outros crimes/multas fora do código (texto livre, opcional)" style="margin-top:4px">
+      <span class="lbl">Fiança e alvará</span>
+      <div class="simnao">
+        <span class="mut">Fiança</span>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="fianca" value="nao" checked><span>Não</span></label>
+          <label class="chip"><input type="radio" name="fianca" value="sim"><span>Sim</span></label>
+        </div>
+        <input type="text" id="fiancaVal" placeholder="Valor (ex.: $25.000)">
+      </div>
+      <div class="simnao">
+        <span class="mut">Alvará</span>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="alvara" value="nao" checked><span>Não</span></label>
+          <label class="chip"><input type="radio" name="alvara" value="sim"><span>Sim</span></label>
+        </div>
+        <input type="text" id="alvaraDet" placeholder="Detalhe (ex.: soltura pelo juiz X)">
+      </div>
+    </div>
+  </section>
+
+  <section class="blk" id="b-pol" data-t="Policiais">
+    <div class="blk-c">
+      <div class="mut" style="font-size:13.5px">Você: <b id="meuNome" style="color:var(--txt)"></b> <span id="semNome" hidden style="color:var(--warn)">defina seu nome em <button type="button" class="lnk" data-ir="cfg">⚙️ Configurações</button></span></div>
+      <span class="lbl">Parceiros</span>
+      <div class="chips" id="parcBox"></div>
+      <input type="text" id="outrosPol" placeholder="Outros policiais (separe por vírgula)">
+      <div class="mut" style="margin-top:6px">Parceiros frequentes viram botões: cadastre em <button type="button" class="lnk" data-ir="cfg">⚙️ Configurações</button>.</div>
+    </div>
+  </section>
+
+  <section class="blk" id="b-relato" data-t="Relato">
+    <div class="blk-c">
+      <div class="chips">
+        <label class="chip"><input type="radio" name="relModo" value="auto" checked><span>🤖 Automático</span></label>
+        <label class="chip"><input type="radio" name="relModo" value="editar"><span>✏️ Editar o automático</span></label>
+        <label class="chip"><input type="radio" name="relModo" value="manual"><span>📝 Escrever do zero</span></label>
+      </div>
+      <textarea id="relato" rows="8"></textarea>
+      <div class="row"><button type="button" class="sm fit" id="btnRegen">↻ Recarregar texto automático</button>
+        <span class="mut" id="modoHint"></span></div>
+      <span class="lbl">Observações</span>
+      <textarea id="obs" rows="2" placeholder="Observações adicionais (opcional)"></textarea>
+    </div>
+  </section>
 </form>
 
 <form id="pmF" hidden autocomplete="off" onsubmit="return false">
-  <fieldset>
-    <legend>Mensagem PM</legend>
-    <div class="mut">Cidade / padrão de código</div>
-    <div class="chips">
-      <label class="chip"><input type="radio" name="pmReg" value="cpx" checked><span>🏙️ Complexo (código Q)</span></label>
-      <label class="chip"><input type="radio" name="pmReg" value="bah"><span>🏝️ Bahamas (código 10)</span></label>
-    </div>
-    <div class="mut" style="margin-top:6px">Mensagem</div>
-    <div class="chips">
-      <label class="chip"><input type="radio" name="pmTipo" value="qru" checked><span>🚓 QRU (acompanhamento)</span></label>
-      <label class="chip"><input type="radio" name="pmTipo" value="ent"><span id="lblEnt">🟢 Entrando em serviço</span></label>
-      <label class="chip"><input type="radio" name="pmTipo" value="sai"><span id="lblSai">🔴 Saindo de serviço</span></label>
-    </div>
-  </fieldset>
-
-  <fieldset>
-    <legend>QRU — Modelo | Cor | Placa | QRU | Status | Rádio</legend>
-    <div class="row">
-      <input type="text" id="pmMod" placeholder="Modelo (ex: Ruffian, Passeio)">
-      <input type="text" id="pmCor" placeholder="Cor (ex: Preto)">
-      <input type="text" id="pmPlaca" placeholder="Placa (ex: 86XEP153)">
-    </div>
-    <div class="mut">QRU (pode marcar várias)</div>
-    <div class="chips">
-      <label class="chip"><input type="checkbox" name="pmQru" value="Mascarado"><span>Mascarado</span></label>
-      <label class="chip"><input type="checkbox" name="pmQru" value="Tráfico"><span>Tráfico</span></label>
-      <label class="chip"><input type="checkbox" name="pmQru" value="Resgate"><span>Resgate</span></label>
-      <label class="chip"><input type="checkbox" name="pmQru" value="Fuga"><span>Fuga</span></label>
-      <label class="chip"><input type="checkbox" name="pmQru" value="Roubo"><span>Roubo</span></label>
-      <label class="chip"><input type="checkbox" name="pmQru" value="Disparos"><span>Disparos</span></label>
-      <label class="chip"><input type="checkbox" name="pmQru" value="Porte de arma"><span>Porte de arma</span></label>
-      <label class="chip"><input type="checkbox" name="pmQru" value="Procurado"><span>Procurado</span></label>
-      <label class="chip"><input type="checkbox" name="pmQru" value="Veículo roubado"><span>Veículo roubado</span></label>
-    </div>
-    <input type="text" id="pmQruTxt" placeholder="Outra QRU (texto livre, opcional)">
-    <div class="row" style="margin-top:6px">
-      <span class="mut fit">Status</span>
-      <div class="chips fit">
-        <label class="chip"><input type="radio" name="pmStatus" value="ATIVO" checked><span>ATIVO</span></label>
-        <label class="chip"><input type="radio" name="pmStatus" value=""><span>Não informar</span></label>
+  <section class="blk" id="b-pmmsg" data-t="Mensagem">
+    <div class="blk-c">
+      <span class="lbl">Cidade / padrão de código</span>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="pmReg" value="cpx" checked><span>🏙️ Complexo (código Q)</span></label>
+        <label class="chip"><input type="radio" name="pmReg" value="bah"><span>🏝️ Bahamas (código 10)</span></label>
       </div>
-      <span class="mut fit">Rádio</span>
-      <input type="text" id="pmRadio" placeholder="ex: 911" style="max-width:120px">
+      <span class="lbl">Qual mensagem</span>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="pmTipo" value="qru" checked><span>🚓 QRU (acompanhamento)</span></label>
+        <label class="chip"><input type="radio" name="pmTipo" value="ent"><span id="lblEnt">🟢 Entrando em serviço</span></label>
+        <label class="chip"><input type="radio" name="pmTipo" value="sai"><span id="lblSai">🔴 Saindo de serviço</span></label>
+      </div>
     </div>
-    <div class="prev"><code id="pmPrevQru"></code><button type="button" class="sm" data-copy="qru">📋 Copiar</button></div>
-  </fieldset>
+  </section>
 
-  <fieldset>
-    <legend>Entrada e saída de serviço</legend>
-    <div class="mut">🟢 Entrando</div>
-    <div class="prev"><code id="pmPrevEnt"></code><button type="button" class="sm" data-copy="ent">📋 Copiar</button></div>
-    <div class="mut">🔴 Saindo</div>
-    <div class="prev"><code id="pmPrevSai"></code><button type="button" class="sm" data-copy="sai">📋 Copiar</button></div>
-    <div class="mut">Usa seu nome (⚙️ Configurações, sem o ID) e a unidade selecionada acima. Complexo: QRV / QTX — Bahamas: 10-08 / 10-07.</div>
-  </fieldset>
+  <section class="blk" id="b-pmqru" data-t="QRU">
+    <div class="blk-c">
+      <div class="mut">Formato: Modelo | Cor | Placa | QRU | Status | Rádio</div>
+      <div class="row">
+        <input type="text" id="pmMod" placeholder="Modelo (ex.: Ruffian)">
+        <input type="text" id="pmCor" placeholder="Cor (ex.: Preto)">
+        <input type="text" id="pmPlaca" placeholder="Placa (ex.: 86XEP153)">
+      </div>
+      <span class="lbl">QRU (pode marcar várias)</span>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" name="pmQru" value="Mascarado"><span>Mascarado</span></label>
+        <label class="chip"><input type="checkbox" name="pmQru" value="Tráfico"><span>Tráfico</span></label>
+        <label class="chip"><input type="checkbox" name="pmQru" value="Resgate"><span>Resgate</span></label>
+        <label class="chip"><input type="checkbox" name="pmQru" value="Fuga"><span>Fuga</span></label>
+        <label class="chip"><input type="checkbox" name="pmQru" value="Roubo"><span>Roubo</span></label>
+        <label class="chip"><input type="checkbox" name="pmQru" value="Disparos"><span>Disparos</span></label>
+        <label class="chip"><input type="checkbox" name="pmQru" value="Porte de arma"><span>Porte de arma</span></label>
+        <label class="chip"><input type="checkbox" name="pmQru" value="Procurado"><span>Procurado</span></label>
+        <label class="chip"><input type="checkbox" name="pmQru" value="Veículo roubado"><span>Veículo roubado</span></label>
+      </div>
+      <input type="text" id="pmQruTxt" placeholder="Outra QRU (texto livre, opcional)">
+      <div class="row" style="margin-top:8px">
+        <span class="mut fit">Status</span>
+        <div class="chips fit">
+          <label class="chip"><input type="radio" name="pmStatus" value="ATIVO" checked><span>ATIVO</span></label>
+          <label class="chip"><input type="radio" name="pmStatus" value=""><span>Não informar</span></label>
+        </div>
+        <span class="mut fit">Rádio</span>
+        <input type="text" id="pmRadio" placeholder="ex.: 911" style="max-width:120px">
+      </div>
+      <div class="prev"><code id="pmPrevQru"></code><button type="button" class="sm" data-copy="qru">📋 Copiar</button></div>
+    </div>
+  </section>
+
+  <section class="blk" id="b-pmserv" data-t="Entrada e saída">
+    <div class="blk-c">
+      <span class="lbl">🟢 Entrando</span>
+      <div class="prev"><code id="pmPrevEnt"></code><button type="button" class="sm" data-copy="ent">📋 Copiar</button></div>
+      <span class="lbl">🔴 Saindo</span>
+      <div class="prev"><code id="pmPrevSai"></code><button type="button" class="sm" data-copy="sai">📋 Copiar</button></div>
+      <div class="mut" style="margin-top:8px">Usa seu nome (⚙️ Configurações, sem o ID) e a unidade escolhida. Complexo: QRV / QTX. Bahamas: 10-08 / 10-07.</div>
+    </div>
+  </section>
 </form>
-</div>
+</main>
 
-<section class="out">
-  <div class="row" style="margin-bottom:8px">
-    <button class="pri okb fit" id="btnCopy" title="Ctrl+Enter">📋 Copiar relatório</button>
-    <span class="mut"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> copia · <kbd>Alt</kbd>+<kbd>N</kbd> nova ocorrência</span>
-    <span class="fit" id="cnt"></span>
+<section class="out" aria-label="Texto pronto">
+  <div class="out-top">
+    <button class="pri" id="btnCopy" title="Ctrl+Enter">📋 Copiar relatório</button>
+    <span id="cnt"></span>
   </div>
-  <div class="row" style="margin-bottom:8px" id="sepRow">
-    <span class="mut fit">Espaço entre blocos (tablet):</span>
-    <div class="chips fit">
+  <div id="falta" class="falta"></div>
+  <textarea id="out" spellcheck="false" aria-label="Texto pronto para colar no jogo"></textarea>
+  <details class="fmt" id="sepRow">
+    <summary>Formato para o tablet</summary>
+    <span class="mut">Espaço entre os blocos (o tablet apaga linhas vazias):</span>
+    <div class="chips">
       <label class="chip"><input type="radio" name="sep" value="invisivel"><span>Linha invisível</span></label>
       <label class="chip"><input type="radio" name="sep" value="linha"><span>Separador ───</span></label>
       <label class="chip"><input type="radio" name="sep" value="nenhum"><span>Sem espaço</span></label>
       <label class="chip"><input type="radio" name="sep" value="vazio"><span>Linha em branco</span></label>
     </div>
-    <label class="chip fit"><input type="checkbox" id="compacto"><span>✂️ Compacto</span></label>
-  </div>
-  <textarea id="out" spellcheck="false"></textarea>
+    <label class="chip"><input type="checkbox" id="compacto"><span>✂️ Compacto (junta linhas para caber no limite)</span></label>
+  </details>
+  <p class="mut atalhos"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> copia · <kbd>Alt</kbd>+<kbd>N</kbd> nova ocorrência</p>
 </section>
 </div>
 
-<dialog id="dlg">
-  <h3 style="margin-top:0">⚙️ Configurações (salvas neste PC)</h3>
-  <label class="t">Seu nome / identificação (entra sempre como policial e na assinatura)</label>
-  <input type="text" id="cNome" placeholder="Ex: Sd. J. Silveira | 1234">
-  <label class="t">Parceiros frequentes (um por linha – viram botões rápidos)</label>
-  <textarea id="cParc" rows="4"></textarea>
-  <label class="t">Ocorrências — uma por linha: <code>código | nome | crimes | como aparece no relato | região[: sub] | local | regras</code><br>
-    Crimes com variação: <code>sem refém ~ com refém ~ com refém e fuga</code> (troca sozinho ao marcar "Com refém"/fuga). Região vazia = ocorrência geral.<br>
-    Ex.: <code>10-50 | Sequestro | Sequestro; Cárcere privado | sequestro de um cidadão</code> → "recebeu uma denúncia de sequestro de um cidadão em..."</label>
-  <textarea id="cOcc" rows="7" style="font:12px Consolas,monospace"></textarea>
-  <label class="t">Unidades do 1º BPM Complexo (separadas por vírgula)</label>
-  <input type="text" id="cUnidBpm">
-  <label class="t">Unidades do BPE (separadas por vírgula)</label>
-  <input type="text" id="cUnidBpe">
-  <label class="t">Emotes do Discord das unidades (R.O. e aba PM) — um por linha: <code>UNIDADE = emote</code>. Para pegar o código, digite <code>\:nome_do_emote:</code> no Discord, envie e copie o resultado (ex: <code>GTM = &lt;:gtm:123456789&gt;</code>)</label>
-  <textarea id="cEmo" rows="4" style="font:12px Consolas,monospace" placeholder="GTM = <:gtm:123456789012345678>"></textarea>
-  <label class="t">Código Penal — um crime por linha: <code>nome | pena | multa</code> (multa só números, ex: 12500)</label>
-  <textarea id="cCP" rows="8" style="font:12px Consolas,monospace"></textarea>
-  <label class="t">Unidade da pena (aparece no total)</label>
-  <input type="text" id="cPenaUnid" placeholder="meses">
-  <label class="t">Regiões — uma por linha: <code>Região: sub1, sub2, ...</code> (sem subdivisões = só o nome)</label>
-  <textarea id="cReg" rows="3" style="font:12px Consolas,monospace"></textarea>
-  <div class="row" style="margin-top:14px">
-    <button class="fit" id="cRestaurar" type="button">Restaurar padrões</button>
-    <div></div>
-    <button class="fit" id="cCancel" type="button">Cancelar</button>
-    <button class="pri fit" id="cSave" type="button">Salvar</button>
+<nav id="barraMob" aria-label="Navegação">
+  <button type="button" class="tab on" data-tab="form">📝 Preencher</button>
+  <button type="button" class="tab" data-tab="out"><span id="mobOutRot">📄 Relatório</span><span id="mobFalta" hidden></span></button>
+  <button type="button" class="pri" id="btnCopy2">📋 Copiar</button>
+</nav>
+
+<dialog id="dlg" aria-labelledby="dlgT">
+  <div class="dlg-h"><h2 id="dlgT">⚙️ Configurações</h2><span class="mut">salvas neste aparelho</span><span class="esp"></span><button type="button" class="ghost sm" id="cX" aria-label="Fechar">✕</button></div>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-aba="eu">👤 Meus dados</button>
+    <button type="button" role="tab" data-aba="unid">🚔 Unidades</button>
+    <button type="button" role="tab" data-aba="occ">🚨 Ocorrências</button>
+    <button type="button" role="tab" data-aba="cp">⚖️ Código Penal</button>
+    <button type="button" role="tab" data-aba="reg">📍 Regiões</button>
   </div>
+  <div class="dlg-c">
+    <section data-aba="eu">
+      <label class="lbl" for="cNome">Seu nome / identificação</label>
+      <input type="text" id="cNome" placeholder="Ex.: Sd. J. Silveira | 1234">
+      <div class="mut ajuda">Entra sempre como policial e na assinatura. Na mensagem PM vai só a parte antes do "|".</div>
+      <span class="lbl">Parceiros frequentes</span>
+      <div class="mut ajuda">Viram botões rápidos no bloco Policiais.</div>
+      <div class="tags" id="tg-parc"></div>
+      <div class="row addrow" data-lista="parc"><input type="text" placeholder="Nome do parceiro (pode colar vários separados por vírgula)"><button type="button" class="fit">Adicionar</button></div>
+    </section>
+    <section data-aba="unid" hidden>
+      <span class="lbl">Unidades do 1º BPM Complexo</span>
+      <div class="tags" id="tg-bpm"></div>
+      <div class="row addrow" data-lista="bpm"><input type="text" placeholder="Nova unidade"><button type="button" class="fit">Adicionar</button></div>
+      <span class="lbl">Unidades do BPE</span>
+      <div class="tags" id="tg-bpe"></div>
+      <div class="row addrow" data-lista="bpe"><input type="text" placeholder="Nova unidade"><button type="button" class="fit">Adicionar</button></div>
+      <span class="lbl">Emotes do Discord (opcional)</span>
+      <div class="mut ajuda">Aparecem ao lado da unidade no R.O. e na mensagem PM. Para pegar o código, digite <code>\:nome_do_emote:</code> no Discord, envie e copie o resultado (ex.: <code>&lt;:gtm:123456789&gt;</code>).</div>
+      <div id="cEmoLista"></div>
+    </section>
+    <section data-aba="occ" hidden>
+      <div class="barra">
+        <input type="search" id="cOccBusca" placeholder="🔎 Buscar ocorrência" aria-label="Buscar ocorrência">
+        <button type="button" id="cOccNova">+ Nova ocorrência</button>
+        <button type="button" class="ghost" data-texto="occ">✎ Editar como texto</button>
+      </div>
+      <div class="vis-lista">
+        <div class="mut ajuda"><span id="cOccN"></span>. Toque em uma para editar. Os crimes precisam ter o mesmo nome do Código Penal para entrar com pena e multa.</div>
+        <div id="cOccLista"></div>
+      </div>
+      <div class="vis-txtbox" hidden>
+        <div class="mut ajuda">Uma por linha: <code>código | nome | crimes | como aparece no relato | região[: sub] | local | regras</code>. Crimes com variação: <code>sem refém ~ com refém ~ com refém e fuga</code>.</div>
+        <textarea class="vis-txt" spellcheck="false" aria-label="Ocorrências em texto"></textarea>
+      </div>
+    </section>
+    <section data-aba="cp" hidden>
+      <div class="barra">
+        <input type="search" id="cCPBusca" placeholder="🔎 Buscar crime" aria-label="Buscar crime">
+        <button type="button" id="cCPNovo">+ Novo crime</button>
+        <button type="button" class="ghost" data-texto="cp">✎ Editar como texto</button>
+      </div>
+      <div class="row" style="margin:0 0 8px"><label class="mut fit" for="cPenaUnid">Unidade da pena (aparece no total)</label><input type="text" id="cPenaUnid" placeholder="meses" style="max-width:160px"><span class="mut" id="cCPN"></span></div>
+      <div class="vis-lista"><div id="cCPLista"></div></div>
+      <div class="vis-txtbox" hidden>
+        <div class="mut ajuda">Um crime por linha: <code>nome | pena | multa</code> (multa só números, ex.: 12500).</div>
+        <textarea class="vis-txt" spellcheck="false" aria-label="Código Penal em texto"></textarea>
+      </div>
+    </section>
+    <section data-aba="reg" hidden>
+      <div class="barra">
+        <span class="mut" style="flex:1">Regiões viram botões no bloco Local. Sub-regiões aparecem ao escolher a região.</span>
+        <button type="button" id="cRegNova">+ Nova região</button>
+        <button type="button" class="ghost" data-texto="reg">✎ Editar como texto</button>
+      </div>
+      <div class="vis-lista"><div id="cRegLista"></div></div>
+      <div class="vis-txtbox" hidden>
+        <div class="mut ajuda">Uma por linha: <code>Região: sub1, sub2</code> (sem sub-regiões = só o nome).</div>
+        <textarea class="vis-txt" spellcheck="false" aria-label="Regiões em texto"></textarea>
+      </div>
+    </section>
+  </div>
+  <div class="dlg-f">
+    <button type="button" class="ghost" id="cRestaurar">Restaurar padrão desta aba</button>
+    <span class="esp"></span>
+    <button type="button" id="cCancel">Cancelar</button>
+    <button type="button" class="pri" id="cSave">Salvar</button>
+  </div>
+  <datalist id="dlReg"></datalist>
 </dialog>
-<footer class="mut" style="text-align:center;padding:6px 0 14px">Gerador de R.O. · Desenvolvido por <b>Marreta | @J2Sgames</b> · Discord: <b>@J2Sgames</b> · <a href="https://kick.com/j2sgames" target="_blank" rel="noopener" style="color:inherit">Kick</a></footer>
-<div id="toast">Copiado! Cole no tablet com Ctrl+V</div>
+<footer class="mut">Gerador de R.O. · Desenvolvido por <b>Marreta | @J2Sgames</b> · Discord: <b>@J2Sgames</b> · <a href="https://kick.com/j2sgames" target="_blank" rel="noopener">Kick</a></footer>
+<div id="toast" role="status" aria-live="polite">Copiado! Cole no tablet com Ctrl+V</div>
 
 <script>
 /* Plataforma BPE: usa o pré-cadastro para preencher "Você" na primeira vez */
@@ -325,6 +612,7 @@ try {
   if (u && u.nome && !c.nome) { c.nome = (ABR[u.patente] || u.patente) + ' ' + u.nome + ' | ' + u.passaporte; localStorage.setItem(k, JSON.stringify(c)); }
 } catch (e) {}
 </script>
+
 <script>
 const DEF = {
   nome: '',
@@ -562,6 +850,7 @@ function renderCPGrid(){
   $('#cpGrid').innerHTML = lista.map(c =>
     `<button type="button" class="cpb${ativos.has(c.nome) ? ' on' : ''}" data-cp="${esc(c.nome)}">${esc(c.nome)}<small>⏱${c.pena} · ${brl(c.multa)}</small></button>`).join('')
     || '<span class="mut">Nenhum crime encontrado.</span>';
+  $('#cpGrid').hidden = !q && !cpTodos;   // a lista completa só aparece ao buscar ou em "Ver lista completa"
 }
 function renderSel(){
   $('#cpSel').innerHTML = sel.map((c, i) =>
@@ -622,6 +911,7 @@ function renderOcc(){
   $('#occBox').innerHTML = Object.entries(grupos).map(([g, cs]) => `<div class="grp">${esc(g)}</div><div class="chips">${cs.join('')}</div>`).join('')
     + `<div class="chips" style="margin-top:6px">${chip('occ', 'outra', 'Outra…')}</div>`;
   if (marcado !== null) { const el = document.querySelector(`input[name=occ][value="${marcado}"]`); if (el) el.checked = true; }
+  filtrarOcc();
 }
 function aplicarLocalOcc(o){
   const box = $('#occInfo');
@@ -790,7 +1080,7 @@ const HINTS = {
 
 /* ---------- montagem ---------- */
 function build(){
-  if (ehPM()) { buildPM(); return; }
+  if (ehPM()) { buildPM(); atualizarUI(); return; }
   const modo = radio('relModo') || 'auto';
   if (modo === 'auto') $('#relato').value = relatoAuto();
   $('#modoHint').textContent = HINTS[modo];
@@ -864,7 +1154,8 @@ function build(){
   $('#out').value = final.join('\n');
   const n = [...$('#out').value].length, lim = cfg.limite || 1200;
   $('#cnt').innerHTML = `<b style="color:${n > lim ? '#ff5c5c' : n > lim * .9 ? 'var(--warn)' : 'var(--ok)'}">${n}/${lim}</b> <span class="mut">caracteres</span>`
-    + (n > lim ? ' <span style="color:#ff5c5c">— acima do limite do tablet! Use ✂️ Compacto ou encurte o relato.</span>' : '');
+    + (n > lim ? ' <span style="color:#ff5c5c">acima do limite do tablet! Use ✂️ Compacto (em "Formato") ou encurte o relato.</span>' : '');
+  atualizarUI();
 }
 
 /* ---------- ações ---------- */
@@ -910,7 +1201,9 @@ function aplicarModo(){
   const pm = ehPM();
   $('#f').hidden = pm; $('#pmF').hidden = !pm; $('#sepRow').hidden = pm;
   $('#btnCopy').textContent = pm ? '📋 Copiar mensagem' : '📋 Copiar relatório';
-  $('#btnNovo').textContent = pm ? '🆕 Limpar PM' : '🆕 Nova ocorrência';
+  $('#btnNovo').innerHTML = pm ? '🆕 <span class="rot">Limpar PM</span>' : '🆕 <span class="rot">Nova ocorrência</span>';
+  $('#btnNovo').title = (pm ? 'Limpar PM' : 'Nova ocorrência') + ' (Alt+N)';
+  $('#mobOutRot').textContent = pm ? '📄 Mensagem' : '📄 Relatório';
 }
 async function copiarTexto(txt){
   try { await navigator.clipboard.writeText(txt); }
@@ -921,6 +1214,7 @@ async function copiar(){
   build();
   const txt = $('#out').value;
   await copiarTexto(txt);
+  if (!ehPM()) lembrarOcc();
   const falta = [];
   if (ehPM()) {
     if (!cfg.nome) falta.push('seu nome (⚙️)');
@@ -947,7 +1241,10 @@ function novo(){
   renderSub('ini'); renderSub('fim');
   $('#fimBox').hidden = true; $('#occOutra').hidden = true; $('#occInfo').hidden = true;
   delete $('#iniDet').dataset.auto; origemAuto = true;
+  occTrocando = false; cpTodos = false; $('#cpTodos').textContent = 'Ver lista completa'; filtrarOcc();
   agora(); build();
+  if (document.body.dataset.tab === 'out') mudarTab('form');
+  scrollTo(0, 0);
 }
 const setModo = m => { document.querySelector(`input[name=relModo][value=${m}]`).checked = true; };
 
@@ -977,6 +1274,8 @@ $('#cpBusca').addEventListener('keydown', e => {
   }
 });
 document.addEventListener('input', e => {
+  if (e.target.closest('#dlg')) return;   // configurações têm rascunho próprio
+  if (e.target.id === 'occBusca') { filtrarOcc(); return; }
   if (e.target.id === 'cpBusca') { renderCPGrid(); renderSel(); return; }
   if (e.target.id === 'relato' && radio('relModo') === 'auto') setModo('editar');
   if (e.target.id === 'iniDet') delete e.target.dataset.auto;
@@ -987,11 +1286,14 @@ document.addEventListener('input', e => {
   build();
 });
 document.addEventListener('change', e => {
+  if (e.target.closest('#dlg')) return;
   const n = e.target.name;
   if (n === 'iniR') renderSub('ini');
   if (n === 'fimR') renderSub('fim');
   if (n === 'occ') {
     $('#occOutra').hidden = e.target.value !== 'outra';
+    occTrocando = false; $('#occBusca').value = ''; filtrarOcc();
+    if (e.target.value === 'outra') setTimeout(() => $('#occNome').focus(), 0);
     const o = getOcc();
     aplicarCrimesOcc(o); aplicarLocalOcc(o); renderCPGrid();
   }
@@ -1025,31 +1327,349 @@ $('#btnRegen').onclick = () => {
 $('#addSusp').onclick = () => { addSusp(); build(); };
 $('#addVeic').onclick = () => { addVeic(); build(); };
 
-/* ---------- configurações ---------- */
-function abrirCfg(){
-  $('#cNome').value = cfg.nome; $('#cParc').value = cfg.parceiros.join('\n');
-  $('#cOcc').value = cfg.occ; $('#cReg').value = cfg.reg;
-  $('#cUnidBpm').value = cfg.unid.bpm; $('#cUnidBpe').value = cfg.unid.bpe;
-  $('#cCP').value = cfg.cp; $('#cPenaUnid').value = cfg.penaUnid;
-  $('#cEmo').value = cfg.emotes || '';
-  $('#dlg').showModal();
+
+/* ---------- interface: blocos com índice, busca de ocorrência, pendências ---------- */
+const UIK = 'gerador_ro_ui_v1';
+let ui = {};
+try { ui = JSON.parse(localStorage.getItem(UIK) || '{}') || {}; } catch (_) {}
+ui.fechados = ui.fechados || []; ui.recentes = ui.recentes || [];
+const saveUI = () => { try { localStorage.setItem(UIK, JSON.stringify(ui)); } catch (_) {} };
+let occTrocando = false, cpTodos = false, blocoAtivo = '', scrollForm = 0;
+const rotulo = el => el ? el.closest('label').textContent.replace(/\s+/g, ' ').trim() : '';
+const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+
+// resumo e situação de cada bloco: ok (✓), falta (obrigatório vazio) ou opc (opcional vazio)
+const BLOCOS = {
+  'b-unid': () => ({st: 'ok', rs: unidade() || 'Sem unidade'}),
+  'b-occ': () => {
+    const o = getOcc(), ok = !!(o && o.nome), d = dataBR(), h = $('#hora').value;
+    return {st: ok ? 'ok' : 'falta', rs: ok ? [codDe(o), o.nome].filter(Boolean).join(' – ') + (d ? ` · ${d.slice(0, 5)}${h ? ' ' + h : ''}` : '') : 'Escolha a ocorrência'};
+  },
+  'b-local': () => {
+    const i = locIni(), f = locFim();
+    return {st: i ? 'ok' : 'falta', rs: i ? i + (f && f !== i ? ' → ' + f : '') : 'Informe o local'};
+  },
+  'b-como': () => {
+    const n = document.querySelectorAll('input[name=ev]:checked').length;
+    return {st: 'ok', rs: rotulo(document.querySelector('input[name=origem]:checked')) + (n ? ` · ${plural(n, 'fato', 'fatos')}` : '')};
+  },
+  'b-envolv': () => {
+    const s = suspeitos().length, v = veiculos().length, g = $('#grupo').value.trim();
+    const p = [s && plural(s, 'suspeito', 'suspeitos'), v && plural(v, 'veículo', 'veículos'), g].filter(Boolean);
+    return {st: p.length ? 'ok' : 'opc', rs: p.join(' · ') || 'Ninguém identificado'};
+  },
+  'b-itens': () => { const n = itens().length; return {st: n ? 'ok' : 'opc', rs: n ? plural(n, 'item', 'itens') : 'Nada apreendido'}; },
+  'b-crimes': () => {
+    const n = crimesNomes().length, t = totais();
+    return {st: n ? 'ok' : 'opc', rs: n ? plural(n, 'crime', 'crimes') + (t.pena ? ` · ${t.pena} ${cfg.penaUnid}` : '') : 'Nenhum crime'};
+  },
+  'b-pol': () => { const n = policiais().length; return {st: cfg.nome ? 'ok' : 'falta', rs: cfg.nome ? (n > 1 ? `Você + ${n - 1}` : 'Só você') : 'Defina seu nome'}; },
+  'b-relato': () => {
+    const t = $('#relato').value.trim();
+    return {st: t ? 'ok' : 'falta', rs: t ? {auto: 'Automático', editar: 'Editado', manual: 'Escrito por você'}[radio('relModo') || 'auto'] : 'Escreva o relato'};
+  },
+  'b-pmmsg': () => ({st: 'ok', rs: (pmReg() === 'bah' ? 'Bahamas' : 'Complexo') + ' · ' + rotulo(document.querySelector('input[name=pmTipo]:checked')).replace(/^\S+\s/, '')}),
+  'b-pmqru': () => { const t = [$('#pmMod').value, $('#pmCor').value, $('#pmPlaca').value.toUpperCase()].map(s => s.trim()).filter(Boolean).join(' '); return {st: t ? 'ok' : 'opc', rs: t || 'Veículo e QRU'}; },
+  'b-pmserv': () => ({st: cfg.nome ? 'ok' : 'falta', rs: cfg.nome ? 'Prontas para copiar' : 'Defina seu nome'})
+};
+function pendencias(){
+  if (ehPM()) return cfg.nome ? [] : [['seu nome', 'cfg']];
+  const f = [], o = getOcc();
+  if (!o || !o.nome) f.push(['ocorrência', 'b-occ']);
+  if (!locIni()) f.push(['local', 'b-local']);
+  if (!$('#relato').value.trim()) f.push(['relato', 'b-relato']);
+  if (!cfg.nome) f.push(['seu nome', 'cfg']);
+  return f;
 }
-$('#btnCfg').onclick = abrirCfg;
-$('#cCancel').onclick = () => $('#dlg').close();
+function montarBlocos(){
+  document.querySelectorAll('.blk').forEach(b => {
+    const c = b.querySelector('.blk-c'); c.id = b.id + '-c';
+    const h = document.createElement('button');
+    h.type = 'button'; h.className = 'blk-h'; h.setAttribute('aria-controls', c.id);
+    h.innerHTML = `<span class="st"></span><span class="tt">${esc(b.dataset.t)}</span><span class="rs"></span><span class="chev" aria-hidden="true"></span>`;
+    b.prepend(h);
+    abrirBloco(b, !ui.fechados.includes(b.id), false);
+  });
+}
+function abrirBloco(b, abrir, salvar = true){
+  b.classList.toggle('fechado', !abrir);
+  b.querySelector('.blk-h').setAttribute('aria-expanded', String(abrir));
+  if (salvar) { ui.fechados = ui.fechados.filter(x => x !== b.id); if (!abrir) ui.fechados.push(b.id); saveUI(); }
+}
+function irPara(id){
+  const b = document.getElementById(id); if (!b) return;
+  if (document.body.dataset.tab === 'out') mudarTab('form');
+  abrirBloco(b, true);
+  b.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+}
+function atualizarUI(){
+  const lista = [...document.querySelectorAll('.blk')].filter(b => !b.closest('[hidden]'));
+  $('#indice').innerHTML = '<div class="ind-t">Etapas</div>' + lista.map((b, i) => {
+    const r = (BLOCOS[b.id] || (() => ({st: 'opc', rs: ''})))(), marca = r.st === 'ok' ? '✓' : i + 1;
+    b.dataset.st = r.st;
+    b.querySelector('.blk-h .st').textContent = marca;
+    b.querySelector('.blk-h .rs').textContent = r.rs;
+    return `<a href="#${b.id}" data-ir="${b.id}" data-st="${r.st}"${b.id === blocoAtivo ? ' class="on"' : ''}><span class="st">${marca}</span><span class="tt">${esc(b.dataset.t)}</span><small>${esc(r.rs)}</small></a>`;
+  }).join('');
+  // ocorrência escolhida: mostra só ela (com "Trocar") e esconde a lista
+  const v = radio('occ');
+  $('#occAtual').hidden = v === null || occTrocando;
+  $('#occEscolha').hidden = v !== null && !occTrocando;
+  if (v !== null) {
+    const o = getOcc();
+    $('#occAtualNome').textContent = v === 'outra' ? 'Outra' + (o && o.nome ? ': ' + o.nome : ' (digite abaixo)') : [codDe(o), o.nome].filter(Boolean).join(' – ');
+  }
+  const p = pendencias();
+  $('#falta').className = 'falta' + (p.length ? '' : ' ok');
+  $('#falta').innerHTML = p.length ? '<b>Falta:</b> ' + p.map(([t, alvo]) => `<button type="button" data-ir="${alvo}">${esc(t)}</button>`).join(' · ') : '✓ Tudo preenchido. É só copiar.';
+  $('#mobFalta').textContent = p.length; $('#mobFalta').hidden = !p.length;
+}
+function filtrarOcc(){
+  const q = norm($('#occBusca').value).split(/\s+/).filter(Boolean), lista = parseOcc();
+  document.querySelectorAll('#occBox .chip').forEach(l => {
+    const v = l.querySelector('input').value; if (v === 'outra') return;
+    const o = lista[+v] || {}, txt = norm([o.cod, o.nome, o.reg, o.local, o.crimes].join(' '));
+    l.hidden = q.length > 0 && !q.every(t => txt.includes(t));
+  });
+  document.querySelectorAll('#occBox .grp').forEach(g => { const c = g.nextElementSibling; g.hidden = c.hidden = ![...c.children].some(l => !l.hidden); });
+  const nomes = new Set(lista.map(o => o.nome)), rec = ui.recentes.filter(n => nomes.has(n));
+  $('#occRecBox').innerHTML = rec.map(n => `<button type="button" class="chipb" data-rec="${esc(n)}">${esc(n)}</button>`).join('');
+  $('#occRecentes').hidden = !rec.length || q.length > 0;
+  $('#occVazio').hidden = !q.length || [...document.querySelectorAll('#occBox .chip')].some(l => !l.hidden && l.querySelector('input').value !== 'outra');
+}
+function escolherOcc(input){
+  if (!input) return;
+  input.checked = true; input.dispatchEvent(new Event('change', {bubbles: true}));
+}
+function lembrarOcc(){
+  const o = getOcc();
+  if (!o || !o.nome || radio('occ') === 'outra') return;
+  ui.recentes = [o.nome, ...ui.recentes.filter(n => n !== o.nome)].slice(0, 6); saveUI(); filtrarOcc();
+}
+function mudarTab(t){
+  if (document.body.dataset.tab === 'form' && t === 'out') scrollForm = scrollY;
+  document.body.dataset.tab = t;
+  document.querySelectorAll('#barraMob [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  scrollTo(0, t === 'form' ? scrollForm : 0);
+}
+document.addEventListener('click', e => {
+  const ir = e.target.closest('[data-ir]');
+  if (ir) { e.preventDefault(); if (ir.dataset.ir === 'cfg') abrirCfg('eu'); else irPara(ir.dataset.ir); return; }
+  const h = e.target.closest('.blk-h');
+  if (h) { const b = h.parentNode; abrirBloco(b, b.classList.contains('fechado')); return; }
+  const rec = e.target.closest('[data-rec]');
+  if (rec) { const i = parseOcc().findIndex(o => o.nome === rec.dataset.rec); escolherOcc(document.querySelector(`#occBox input[value="${i}"]`)); return; }
+  const tab = e.target.closest('#barraMob [data-tab]');
+  if (tab) mudarTab(tab.dataset.tab);
+});
+$('#occTrocar').onclick = () => { occTrocando = true; atualizarUI(); $('#occBusca').focus(); };
+$('#occBusca').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && radio('occ') !== null) { occTrocando = false; $('#occBusca').value = ''; filtrarOcc(); atualizarUI(); return; }
+  if (e.key !== 'Enter' || e.ctrlKey) return;
+  e.preventDefault();
+  const l = [...document.querySelectorAll('#occBox .chip')].find(l => !l.hidden && l.querySelector('input').value !== 'outra');
+  if (l) escolherOcc(l.querySelector('input'));
+});
+$('#cpTodos').onclick = () => { cpTodos = !cpTodos; $('#cpTodos').textContent = cpTodos ? 'Esconder lista' : 'Ver lista completa'; renderCPGrid(); renderSel(); };
+$('#btnCopy2').onclick = () => $('#btnCopy').click();   // dispara o mesmo botão (o registro de uso observa #btnCopy)
+// altura do topo e da faixa de etapas, para a rolagem parar no lugar certo
+const medir = () => {
+  const h = $('header'), ind = $('#indice');
+  document.documentElement.style.setProperty('--hdr', (getComputedStyle(h).position === 'sticky' ? h.offsetHeight : 0) + 'px');
+  document.documentElement.style.setProperty('--ind', (getComputedStyle(ind).flexDirection === 'row' ? ind.offsetHeight : 0) + 'px');
+};
+new ResizeObserver(medir).observe(document.body);
+// etapa em destaque conforme a rolagem
+const espiao = new IntersectionObserver(ents => {
+  ents.forEach(en => { if (en.isIntersecting) blocoAtivo = en.target.id; });
+  const ind = $('#indice');
+  ind.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.ir === blocoAtivo));
+  const on = ind.querySelector('a.on');
+  if (on && ind.scrollWidth > ind.clientWidth) ind.scrollLeft = on.offsetLeft - 24;
+}, {rootMargin: '-25% 0px -65% 0px'});
+
+/* ---------- configurações (abas com formulários) ---------- */
+let rascunho = null, abaCfg = 'eu', ocEdit = -1, modoTexto = {};
+const OCC_CAMPOS = [
+  ['Código', 'Só aparece no modelo BPE. Ex.: 10-31'],
+  ['Nome', 'Aparece no botão e no relatório'],
+  ['Crimes', 'Nomes do Código Penal, separados por ";". Com variação: sem refém ~ com refém ~ com refém e fuga'],
+  ['Como aparece no relato', 'Ex.: "roubo à barbearia" → "recebeu um alarme de roubo à barbearia em..."'],
+  ['Região', 'Vazio = ocorrência geral. Com sub-região: "Bahamas: Jersey"'],
+  ['Local', 'Preenche o detalhe do local. Ex.: Barbearia'],
+  ['Regras da ação', 'Manual da cidade. Aparece só para você, não vai no relatório']
+];
+const listaCSV = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
+const semBarra = s => String(s || '').replace(/\|/g, '/').replace(/\s*\n\s*/g, ' ').trim();
+const occParse = txt => String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+  const p = l.split('|').map(s => s.trim());
+  return [p[0] || '', p[1] || '', p[2] || '', p[3] || '', p[4] || '', p[5] || '', p.slice(6).join(' | ')];
+});
+const occSerial = arr => arr.filter(f => semBarra(f[1])).map(f => {
+  const v = f.map((x, i) => i < 6 ? semBarra(x) : String(x || '').replace(/\s*\n\s*/g, ' ').trim());
+  while (v.length > 2 && !v[v.length - 1]) v.pop();
+  return v.join(' | ');
+}).join('\n');
+const cpParse = txt => String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+  const p = l.split('|').map(s => s.trim()); return {nome: p[0] || '', pena: p[1] || '0', multa: p[2] || '0'};
+});
+const cpSerial = arr => arr.filter(c => semBarra(c.nome)).map(c =>
+  `${semBarra(c.nome)} | ${+String(c.pena).replace(',', '.').replace(/[^\d.]/g, '') || 0} | ${String(c.multa).replace(/[^\d]/g, '') || 0}`).join('\n');
+const regParse = txt => String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+  const i = l.indexOf(':'); return i < 0 ? {nome: l, subs: ''} : {nome: l.slice(0, i).trim(), subs: l.slice(i + 1).trim()};
+});
+const regSerial = arr => arr.filter(r => semBarra(r.nome).replace(/:/g, '')).map(r => {
+  const subs = listaCSV(semBarra(r.subs).replace(/:/g, ' ')).join(', ');
+  return semBarra(r.nome).replace(/:/g, '') + (subs ? ': ' + subs : '');
+}).join('\n');
+const emoParse = txt => String(txt || '').split('\n').map(l => { const i = l.indexOf('='); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : null; }).filter(Boolean);
+const TXT = {occ: [occSerial, occParse, () => renderOccCfg()], cp: [cpSerial, cpParse, () => renderCPCfg()], reg: [regSerial, regParse, () => renderRegCfg()]};
+
+function abrirCfg(aba){
+  rascunho = {
+    parc: [...cfg.parceiros], bpm: listaCSV(cfg.unid.bpm), bpe: listaCSV(cfg.unid.bpe), emo: emoParse(cfg.emotes),
+    occ: occParse(cfg.occ), cp: cpParse(cfg.cp), reg: regParse(cfg.reg)
+  };
+  ocEdit = -1;
+  Object.keys(TXT).forEach(k => { if (modoTexto[k]) alternarTexto(k, false, false); });
+  $('#cNome').value = cfg.nome; $('#cPenaUnid').value = cfg.penaUnid;
+  $('#cOccBusca').value = ''; $('#cCPBusca').value = '';
+  mostrarAba(typeof aba === 'string' ? aba : 'eu');
+  if (!$('#dlg').open) $('#dlg').showModal();
+}
+function mostrarAba(a){
+  abaCfg = a;
+  document.querySelectorAll('#dlg .tabs button').forEach(b => { b.classList.toggle('on', b.dataset.aba === a); b.setAttribute('aria-selected', String(b.dataset.aba === a)); });
+  document.querySelectorAll('#dlg section[data-aba]').forEach(s => s.hidden = s.dataset.aba !== a);
+  $('#cRestaurar').hidden = a === 'eu';
+  ({eu: renderEuCfg, unid: renderUnidCfg, occ: renderOccCfg, cp: renderCPCfg, reg: renderRegCfg})[a]();
+}
+function renderTags(k){
+  $('#tg-' + k).innerHTML = rascunho[k].map((t, i) => `<span class="tag">${esc(t)}<button type="button" data-tag="${k}" data-i="${i}" aria-label="Remover ${esc(t)}">✕</button></span>`).join('')
+    || '<span class="mut">Nenhum ainda.</span>';
+}
+function renderEuCfg(){ renderTags('parc'); }
+function renderUnidCfg(){
+  renderTags('bpm'); renderTags('bpe');
+  const nomes = [...new Set([...rascunho.bpm, ...rascunho.bpe])];
+  rascunho.emo.forEach(([n]) => { if (n && !nomes.some(x => norm(x) === norm(n))) nomes.push(n); });
+  const emoDe = n => (rascunho.emo.find(([x]) => norm(x) === norm(n)) || [])[1] || '';
+  $('#cEmoLista').innerHTML = nomes.map(n => `<div class="emoR"><span>${esc(n)}</span><input type="text" data-emo="${esc(n)}" value="${esc(emoDe(n))}" placeholder="opcional"></div>`).join('')
+    || '<span class="mut">Cadastre unidades acima.</span>';
+}
+function renderOccCfg(){
+  const q = norm($('#cOccBusca').value), d = rascunho.occ;
+  $('#dlReg').innerHTML = rascunho.reg.flatMap(r => [r.nome, ...listaCSV(r.subs).map(s => `${r.nome}: ${s}`)]).map(v => `<option value="${esc(v)}">`).join('');
+  $('#cOccLista').innerHTML = d.map((f, i) => ({f, i})).filter(({f, i}) => i === ocEdit || !q || norm(f.join(' ')).includes(q)).map(({f, i}) => `
+    <div class="oc${i === ocEdit ? ' on' : ''}">
+      <button type="button" class="oc-h" data-oc-abrir="${i}" aria-expanded="${i === ocEdit}"><b>${f[0] ? `<span class="cod">${esc(f[0])}</span> ` : ''}${esc(f[1] || '(sem nome)')}</b><span class="mut">${esc(f[4] || 'Geral')}</span><span class="chev">${i === ocEdit ? '▴' : '▾'}</span></button>
+      ${i !== ocEdit ? '' : `<div class="oc-f">${OCC_CAMPOS.map(([l, h], k) => `<label for="of${k}">${l}<small>${esc(h)}</small></label>` + (k === 2 || k === 6
+        ? `<textarea id="of${k}" rows="2" data-of="${k}">${esc(f[k])}</textarea>`
+        : `<input type="text" id="of${k}" data-of="${k}" value="${esc(f[k])}"${k === 4 ? ' list="dlReg"' : ''}>`)).join('')}
+        <div class="oc-acoes"><button type="button" class="sm perigo" data-oc-del="${i}">Excluir ocorrência</button><button type="button" class="sm" data-oc-abrir="${i}">Concluir</button></div></div>`}
+    </div>`).join('') || '<p class="mut">Nenhuma ocorrência encontrada.</p>';
+  $('#cOccN').textContent = plural(d.length, 'ocorrência cadastrada', 'ocorrências cadastradas');
+}
+function renderCPCfg(){
+  const q = norm($('#cCPBusca').value);
+  $('#cCPLista').innerHTML = '<div class="cpR hd"><span>Crime / infração</span><span>Pena</span><span>Multa (R$)</span><span></span></div>'
+    + rascunho.cp.map((c, i) => (q && !norm(c.nome).includes(q)) ? '' : `<div class="cpR">
+      <input type="text" data-cpf="nome" data-i="${i}" value="${esc(c.nome)}" aria-label="Nome do crime">
+      <input type="text" inputmode="decimal" data-cpf="pena" data-i="${i}" value="${esc(c.pena)}" aria-label="Pena">
+      <input type="text" inputmode="numeric" data-cpf="multa" data-i="${i}" value="${esc(c.multa)}" aria-label="Multa">
+      <button type="button" class="sm" data-cp-del="${i}" aria-label="Excluir ${esc(c.nome)}">✕</button></div>`).join('');
+  $('#cCPN').textContent = plural(rascunho.cp.length, 'crime', 'crimes');
+}
+function renderRegCfg(){
+  $('#cRegLista').innerHTML = rascunho.reg.map((r, i) => `<div class="regR">
+    <input type="text" data-rf="nome" data-i="${i}" value="${esc(r.nome)}" placeholder="Região" aria-label="Região">
+    <input type="text" data-rf="subs" data-i="${i}" value="${esc(r.subs)}" placeholder="Sub-regiões separadas por vírgula (opcional)" aria-label="Sub-regiões">
+    <button type="button" class="sm" data-reg-del="${i}" aria-label="Excluir região">✕</button></div>`).join('') || '<p class="mut">Nenhuma região.</p>';
+}
+function alternarTexto(k, ligar = !modoTexto[k], render = true){
+  const [ser, par, ren] = TXT[k], sec = document.querySelector(`#dlg section[data-aba="${k}"]`), ta = sec.querySelector('.vis-txt');
+  if (ligar) ta.value = ser(rascunho[k]);
+  else if (modoTexto[k] && rascunho) { rascunho[k] = par(ta.value); ocEdit = -1; }
+  modoTexto[k] = ligar;
+  sec.querySelector('.vis-lista').hidden = ligar; sec.querySelector('.vis-txtbox').hidden = !ligar;
+  sec.querySelector('[data-texto]').textContent = ligar ? '☰ Voltar à lista' : '✎ Editar como texto';
+  if (!ligar && render) ren();
+}
+function addTags(k, inp){
+  const novos = listaCSV(inp.value);
+  novos.forEach(n => { if (!rascunho[k].some(x => norm(x) === norm(n))) rascunho[k].push(n); });
+  inp.value = ''; abaCfg === 'eu' ? renderEuCfg() : renderUnidCfg(); inp.focus();
+}
+$('#dlg').addEventListener('click', e => {
+  const t = e.target;
+  const aba = t.closest('.tabs button'); if (aba) { mostrarAba(aba.dataset.aba); return; }
+  const tg = t.closest('[data-tag]'); if (tg) { rascunho[tg.dataset.tag].splice(+tg.dataset.i, 1); abaCfg === 'eu' ? renderEuCfg() : renderUnidCfg(); return; }
+  const add = t.closest('.addrow button'); if (add) { addTags(add.parentNode.dataset.lista, add.parentNode.querySelector('input')); return; }
+  const tx = t.closest('[data-texto]'); if (tx) { alternarTexto(tx.dataset.texto); return; }
+  const oa = t.closest('[data-oc-abrir]');
+  if (oa) { const i = +oa.dataset.ocAbrir; ocEdit = ocEdit === i ? -1 : i; renderOccCfg(); if (ocEdit >= 0) $('#of1')?.focus(); return; }
+  const od = t.closest('[data-oc-del]');
+  if (od) { const i = +od.dataset.ocDel; if (confirm(`Excluir a ocorrência "${rascunho.occ[i][1] || 'sem nome'}"?`)) { rascunho.occ.splice(i, 1); ocEdit = -1; renderOccCfg(); } return; }
+  const cd = t.closest('[data-cp-del]'); if (cd) { rascunho.cp.splice(+cd.dataset.cpDel, 1); renderCPCfg(); return; }
+  const rd = t.closest('[data-reg-del]'); if (rd) { rascunho.reg.splice(+rd.dataset.regDel, 1); renderRegCfg(); return; }
+});
+$('#dlg').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.closest('.addrow')) { e.preventDefault(); addTags(e.target.closest('.addrow').dataset.lista, e.target); }
+});
+$('#dlg').addEventListener('input', e => {
+  const t = e.target, d = t.dataset;
+  if (t.id === 'cOccBusca') renderOccCfg();
+  else if (t.id === 'cCPBusca') renderCPCfg();
+  else if (d.of !== undefined && ocEdit >= 0) {
+    rascunho.occ[ocEdit][+d.of] = t.value;
+    if (+d.of <= 1 || +d.of === 4) { const f = rascunho.occ[ocEdit], h = t.closest('.oc').querySelector('.oc-h');
+      h.querySelector('b').innerHTML = (f[0] ? `<span class="cod">${esc(f[0])}</span> ` : '') + esc(f[1] || '(sem nome)'); h.querySelector('.mut').textContent = f[4] || 'Geral'; }
+  }
+  else if (d.cpf) rascunho.cp[+d.i][d.cpf] = t.value;
+  else if (d.rf) rascunho.reg[+d.i][d.rf] = t.value;
+  else if (d.emo !== undefined) {
+    const e2 = rascunho.emo.find(([x]) => norm(x) === norm(d.emo));
+    if (e2) e2[1] = t.value.trim(); else rascunho.emo.push([d.emo, t.value.trim()]);
+  }
+});
+$('#cOccNova').onclick = () => {
+  if (modoTexto.occ) alternarTexto('occ', false);
+  rascunho.occ.push(['', '', '', '', '', '', '']); ocEdit = rascunho.occ.length - 1; $('#cOccBusca').value = '';
+  renderOccCfg(); $('#of1').focus(); $('#of1').scrollIntoView({block: 'center'});
+};
+$('#cCPNovo').onclick = () => {
+  if (modoTexto.cp) alternarTexto('cp', false);
+  rascunho.cp.unshift({nome: '', pena: '0', multa: '0'}); $('#cCPBusca').value = ''; renderCPCfg();
+  $('#cCPLista input[data-i="0"]').focus();
+};
+$('#cRegNova').onclick = () => {
+  if (modoTexto.reg) alternarTexto('reg', false);
+  rascunho.reg.push({nome: '', subs: ''}); renderRegCfg(); [...document.querySelectorAll('#cRegLista input[data-rf=nome]')].pop().focus();
+};
+$('#btnCfg').onclick = () => abrirCfg('eu');
+$('#cCancel').onclick = $('#cX').onclick = () => $('#dlg').close();
 $('#cRestaurar').onclick = () => {
-  $('#cOcc').value = DEF.occ; $('#cReg').value = DEF.reg;
-  $('#cUnidBpm').value = DEF.unid.bpm; $('#cUnidBpe').value = DEF.unid.bpe;
-  $('#cCP').value = DEF.cp; $('#cPenaUnid').value = DEF.penaUnid;
+  const a = abaCfg, nomes = {unid: 'as unidades', occ: 'as ocorrências', cp: 'o Código Penal', reg: 'as regiões'};
+  if (!nomes[a] || !confirm(`Voltar ${nomes[a]} ao padrão? As mudanças desta aba se perdem quando você salvar.`)) return;
+  if (a === 'unid') { rascunho.bpm = listaCSV(DEF.unid.bpm); rascunho.bpe = listaCSV(DEF.unid.bpe); }
+  if (a === 'occ') { rascunho.occ = occParse(DEF.occ); ocEdit = -1; }
+  if (a === 'cp') { rascunho.cp = cpParse(DEF.cp); $('#cPenaUnid').value = DEF.penaUnid; }
+  if (a === 'reg') rascunho.reg = regParse(DEF.reg);
+  if (modoTexto[a]) document.querySelector(`#dlg section[data-aba="${a}"] .vis-txt`).value = TXT[a][0](rascunho[a]);
+  mostrarAba(a);
 };
 $('#cSave').onclick = () => {
+  Object.keys(TXT).forEach(k => { if (modoTexto[k]) alternarTexto(k, false, false); });
+  document.querySelectorAll('#dlg .addrow input').forEach(i => { if (i.value.trim()) addTags(i.parentNode.dataset.lista, i); });
+  const r = rascunho;
   cfg.nome = $('#cNome').value.trim();
-  cfg.parceiros = $('#cParc').value.split('\n').map(s => s.trim()).filter(Boolean);
-  cfg.occ = $('#cOcc').value.trim() || DEF.occ;
-  cfg.reg = $('#cReg').value.trim() || DEF.reg;
-  cfg.unid = {bpm: $('#cUnidBpm').value.trim(), bpe: $('#cUnidBpe').value.trim()};
-  cfg.cp = $('#cCP').value.trim() || DEF.cp;
+  cfg.parceiros = r.parc.filter(Boolean);
+  cfg.unid = {bpm: r.bpm.join(', '), bpe: r.bpe.join(', ')};
+  cfg.emotes = r.emo.filter(([n, e]) => n && e).map(([n, e]) => `${n} = ${e}`).join('\n');
+  cfg.occ = occSerial(r.occ) || DEF.occ;
+  cfg.cp = cpSerial(r.cp) || DEF.cp;
   cfg.penaUnid = $('#cPenaUnid').value.trim();
-  cfg.emotes = $('#cEmo').value.trim();
+  cfg.reg = regSerial(r.reg) || DEF.reg;
   saveCfg(); renderCPGrid();
   renderOcc(); renderReg('ini'); renderReg('fim'); renderParc(); renderUnid();
   $('#dlg').close(); build();
@@ -1069,6 +1689,7 @@ if ((cfg.ver || 0) < 4) {
   if (!listaUnid('bpm').some(u => norm(u) === 'rp')) cfg.unid = {...cfg.unid, bpm: ['RP', ...listaUnid('bpm')].join(', ')};
   cfg.ver = 4; saveCfg();
 }
+montarBlocos();
 renderOcc(); renderReg('ini'); renderReg('fim'); renderParc(); renderItens();
 document.querySelector(`input[name=modelo][value=${cfg.modelo}]`).checked = true;
 document.querySelector(`input[name=sep][value=${cfg.sep}]`).checked = true;
@@ -1077,7 +1698,9 @@ $('#pmRadio').value = cfg.radio || '';
 document.querySelector(`input[name=pmReg][value=${cfg.pmReg === 'bah' ? 'bah' : 'cpx'}]`).checked = true;
 aplicarModo();
 renderUnid(); renderCPGrid(); addSusp(); agora(); build();
-if (!cfg.nome) abrirCfg();
+document.querySelectorAll('.blk').forEach(b => espiao.observe(b));
+medir();
+if (!cfg.nome) abrirCfg('eu');
 </script>
 <script type="module" src="js/ro-acesso.js?v=dev"></script>
 </body>

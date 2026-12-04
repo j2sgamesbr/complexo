@@ -93,6 +93,15 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - No painel: tela **Perfis de permissão**, e a **Equipe** com perfil por área e o botão ⚙.
 6. **Cache do navegador** resolvido com a versão nos arquivos. A engrenagem ⚙ fica sempre visível, com explicação quando está desativada.
 7. **Links curtos** criados no TinyURL.
+8. **Gerador de R.O. redesenhado** (`site/ro.html`), com a mesma identidade do painel (azul-marinho e dourado):
+   - **blocos com índice** de etapas: cada bloco mostra ✓ quando preenchido e um resumo, e pode ser recolhido (fica salvo em `gerador_ro_ui_v1`);
+   - **busca de ocorrência** com Enter, lista de **usadas recentemente**, e a lista some depois da escolha (botão "Trocar");
+   - aviso **"Falta: ..."** acima do texto, com atalho para o bloco;
+   - Código Penal: a lista completa só aparece ao buscar ou em "Ver lista completa";
+   - formato do tablet (separador e compacto) foi para "Formato para o tablet", embaixo do texto;
+   - **responsivo**: 3 colunas em tela larga, 2 colunas com faixa de etapas em tela média e, no celular, abas Preencher/Relatório com o botão Copiar fixo embaixo;
+   - **Configurações em abas com formulários** (Meus dados, Unidades com emotes, Ocorrências, Código Penal, Regiões), com "Editar como texto" para quem prefere colar listas.
+   - O texto gerado, o `gerador_ro_cfg_v1` e os pontos que o `ro-acesso.js` usa (`#btnCopy`, `[data-copy]`, `#pmF`, `#occBox`, `#btnNovo` dentro do `header`) não mudaram. Conferido com 9 cenários antes/depois: texto idêntico.
 
 ## 4. Decisões que valem daqui para frente
 
@@ -126,7 +135,7 @@ As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos n
 ## 6. Pendências e ideias
 
 - [ ] Testar os perfis com uma pessoa real (instrutor ou estagiário logado) e confirmar que ela vê só o que deve.
-- [ ] Melhorar o ambiente do Gerador de R.O. (mais intuitivo e organizado). Em andamento.
+- [x] Melhorar o ambiente do Gerador de R.O. (feito em 04/12/2026, item 8 da linha do tempo).
 - [ ] Opcional: mostrar o link curto do gerador no campo "Link para divulgar" da tela do Gerador de R.O. no painel.
 - [ ] Opcional: criar conta no TinyURL ou no Bitly para ter links editáveis e contagem de cliques.
 
