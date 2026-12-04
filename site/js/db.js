@@ -154,6 +154,7 @@ function supabaseDB() {
     async roUsuarios() { return ok(await (await c()).from('ro_usuarios').select(RO_COLS).order('ultimo_acesso', { ascending: false, nullsFirst: false })); },
     async roUsos(de) { return ok(await (await c()).from('ro_usos').select('*').gte('quando', de).order('quando', { ascending: false }).limit(5000)); },
     async roStatus(id, status) { return ok(await (await c()).from('ro_usuarios').update({ status }).eq('id', id).select(RO_COLS).single()); },
+    async roExcluir(id) { return ok(await (await c()).from('ro_usuarios').delete().eq('id', id)); },
     async roLiberar(id) { return ok(await (await c()).from('ro_usuarios').update({ reentrada_liberada: true }).eq('id', id).select(RO_COLS).single()); },
   };
 }
@@ -465,6 +466,7 @@ function demoDB() {
     roUsuarios: () => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usuarios.map(({ chave, senha, ...u }) => u).sort((a, b) => String(b.ultimo_acesso || '').localeCompare(String(a.ultimo_acesso || ''))); }),
     roUsos: (de) => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usos.filter(x => x.quando >= de).sort((a, b) => b.quando.localeCompare(a.quando)); }),
     roStatus: (id, status) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.status = status; const { chave, senha, ...r } = u; return r; }),
+    roExcluir: (id) => op(() => { exige(coord()); D.ro_usuarios = D.ro_usuarios.filter(x => x.id !== id); D.ro_usos = D.ro_usos.filter(x => x.usuario_id !== id); return true; }),
     roLiberar: (id) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.reentrada_liberada = true; const { chave, senha, ...r } = u; return r; }),
     excluirInscricao: (id) => op(() => { const i = D.inscricoes.find(x => x.id === id); const t = D.turmas.find(x => x.id === i.turma_id); exige(gere(areaCurso(t.curso_id)) || t.instrutor_id === D.eu); D.inscricoes = D.inscricoes.filter(x => x.id !== id); return true; }),
     assinar(tid, cb) {

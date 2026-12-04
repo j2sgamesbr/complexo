@@ -101,7 +101,7 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
 | Histórico do curso e duplicar curso | ✓ | ✓ (área dele) | — | — |
 | Relatórios | tudo | a área + as suas turmas | as suas turmas | as turmas em que foi auxiliar |
 | Cursos, modelos de anúncio e webhook da área | ✓ | ✓ | — | — |
-| Controle do Gerador de R.O. | ✓ ver e bloquear | ✓ ver | — | — |
+| Controle do Gerador de R.O. | ✓ ver, bloquear, redefinir senha e excluir | ✓ ver | — | — |
 | Incluir instrutores e estagiários na área | ✓ | ✓ | — | — |
 | Nomear supervisores e coordenadores | ✓ | — | — | — |
 | Aprovar ou bloquear acessos | ✓ | ✓ (exceto coordenadores) | — | — |

@@ -41,16 +41,20 @@ alter table public.ro_usuarios enable row level security;
 alter table public.ro_usos     enable row level security;
 drop policy if exists ro_usuarios_ler on public.ro_usuarios;
 drop policy if exists ro_usuarios_gerir on public.ro_usuarios;
+drop policy if exists ro_usuarios_excluir on public.ro_usuarios;
 drop policy if exists ro_usos_ler on public.ro_usos;
--- coordenação e supervisores acompanham; só a coordenação bloqueia
+-- coordenação e supervisores acompanham; só a coordenação bloqueia, redefine senha e exclui
 create policy ro_usuarios_ler on public.ro_usuarios for select to authenticated using (public.eu_coord() or public.sou_supervisor());
 create policy ro_usuarios_gerir on public.ro_usuarios for update to authenticated using (public.eu_coord()) with check (public.eu_coord());
+-- excluir apaga também o histórico de uso da pessoa (ro_usos, em cascata)
+create policy ro_usuarios_excluir on public.ro_usuarios for delete to authenticated using (public.eu_coord());
 create policy ro_usos_ler on public.ro_usos for select to authenticated using (public.eu_coord() or public.sou_supervisor());
 
 -- a chave e a senha não aparecem para a equipe nem podem ser trocadas por ela
 revoke all on public.ro_usuarios from anon, authenticated;
 grant select (id, passaporte, nome, patente, status, criado_em, ultimo_acesso, acessos, copias, reentrada_liberada) on public.ro_usuarios to authenticated;
 grant update (status, reentrada_liberada) on public.ro_usuarios to authenticated;
+grant delete on public.ro_usuarios to authenticated;
 revoke all on public.ro_usos from anon;
 create or replace function public.protege_ro() returns trigger language plpgsql as $$
 begin
