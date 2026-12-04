@@ -21,6 +21,10 @@ css.textContent = `
 #ro-portao button { padding: 11px; border-radius: 8px; border: 0; background: linear-gradient(180deg, #d8b45c, #b48a2c); color: #1c1404; font-weight: 800; font-size: 15px; cursor: pointer; }
 #ro-portao button:disabled { opacity: .6; }
 #ro-portao .dica { font-size: 12px; font-weight: 400; color: rgba(238,242,250,.6); }
+#ro-portao .esqueci { justify-self: center; background: none; border: 0; padding: 0; color: #d8b45c; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+#ro-portao .esq { background: rgba(195,154,59,.1); border: 1px solid rgba(195,154,59,.35); border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: rgba(238,242,250,.85); }
+#ro-portao .esq b { color: #eef2fa; }
+#ro-portao .esq ol { margin: 6px 0 0; padding-left: 18px; }
 #ro-portao .err { color: #ff8a80; font-size: 13px; min-height: 1em; text-align: center; }
 #ro-portao .demo { font-size: 12px; text-align: center; color: #d8b45c; }
 #ro-portao .assin { text-align: center; font-size: 12px; color: rgba(238,242,250,.6); line-height: 1.5; }
@@ -46,19 +50,32 @@ function formulario(erro) {
     <label>Passaporte<input id="ro-pass" name="username" inputmode="numeric" maxlength="12" autocomplete="username"></label></div>
     <label>Nome no jogo<input id="ro-nome" maxlength="60" autocomplete="off"></label>
     <label>Senha pessoal<input id="ro-senha" name="password" type="password" maxlength="72" autocomplete="current-password">
-      <span class="dica">Primeira vez? Crie uma senha de pelo menos 4 caracteres e guarde. Nas próximas, use a mesma, em qualquer aparelho. Esqueceu? Peça à Coordenação para redefinir.</span></label>
+      <span class="dica">Primeira vez? Crie uma senha de pelo menos 4 caracteres e guarde. Nas próximas, use a mesma, em qualquer aparelho. </span></label>
     <div class="err" id="ro-err"></div>
     <button type="submit">Entrar no gerador</button>
+    <button type="button" class="esqueci" aria-expanded="false" aria-controls="ro-esq">Esqueci minha senha</button>
+    <div class="esq" id="ro-esq" hidden>
+      <b>Esqueceu a senha? A Coordenação redefine para você.</b>
+      <ol>
+        <li>Chame a <b>Coordenação do BPE</b> no Discord e peça para <b>redefinir sua senha do Gerador de R.O.</b>, informando seu passaporte.</li>
+        <li>Quando avisarem que está liberado, volte a esta tela.</li>
+        <li>Preencha patente, passaporte e nome e digite uma <b>senha nova</b>. Ela passa a valer a partir daí.</li>
+      </ol>
+      Por segurança, a senha antiga para de funcionar e os outros aparelhos em que você estava conectado saem do gerador.
+    </div>
     <div class="assin">Desenvolvido por <b>Marreta | @J2Sgames</b><br>Discord: <b>@J2Sgames</b> · <a href="https://kick.com/j2sgames" target="_blank" rel="noopener">Kick</a></div>
     ${DEMO ? '<div class="demo">Demonstração: os dados ficam só neste navegador.</div>' : ''}
   </form>`;
   portao.querySelector('#ro-pass').value = u.passaporte || '';
   portao.querySelector('#ro-nome').value = u.nome || '';
   portao.querySelector('#ro-err').textContent = erro || '';
+  const esq = portao.querySelector('#ro-esq'), btEsq = portao.querySelector('.esqueci');
+  const mostrarEsq = (v) => { esq.hidden = !v; btEsq.setAttribute('aria-expanded', String(v)); };
+  btEsq.addEventListener('click', () => mostrarEsq(esq.hidden));
   portao.querySelector('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = { patente: portao.querySelector('#ro-pat').value, passaporte: portao.querySelector('#ro-pass').value.trim(), nome: portao.querySelector('#ro-nome').value.trim(), senha: portao.querySelector('#ro-senha').value };
-    const err = portao.querySelector('#ro-err'), bt = portao.querySelector('button');
+    const err = portao.querySelector('#ro-err'), bt = portao.querySelector('button[type="submit"]');
     if (!d.patente || !d.passaporte || !d.nome) { err.textContent = 'Preencha patente, passaporte e nome.'; return; }
     if (d.senha.length < 4) { err.textContent = 'Informe sua senha (na primeira vez, crie uma com pelo menos 4 caracteres).'; return; }
     bt.disabled = true; err.textContent = '';
@@ -68,7 +85,7 @@ function formulario(erro) {
       const cfg = JSON.parse(localStorage.getItem('gerador_ro_cfg_v1') || '{}');
       if (!cfg.nome) { location.reload(); return; } // recarrega para preencher "Você" com o cadastro
       liberar(r);
-    } catch (e) { err.textContent = e.message; bt.disabled = false; }
+    } catch (e) { err.textContent = e.message; bt.disabled = false; if (/senha incorreta|senhas erradas/i.test(e.message)) mostrarEsq(true); }
   });
 }
 
