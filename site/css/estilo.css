@@ -367,7 +367,10 @@ figure.radio blockquote { margin: 0; font-style: italic; }
 .questao h3 { font-size: 1.02rem; line-height: 1.4; margin: 0; }
 .alt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; font-weight: 500; transition: border-color .12s, background .12s; }
 .alt:hover { border-color: var(--gold); }
-.alt input { margin-top: 3px; accent-color: var(--gold); width: 17px; height: 17px; flex: none; }
+.alt input[type="radio"], .alt input[type="checkbox"] { margin-top: 3px; accent-color: var(--gold); width: 17px; height: 17px; flex: none; }
+.alt input[type="text"] { flex: 1; min-width: 0; width: auto; }
+.alt:has(input[type="text"]) { align-items: center; }
+.alt:has(input[type="text"]) input[type="radio"] { margin-top: 0; }
 .alt:has(input:checked) { border-color: var(--gold); background: var(--gold-soft); }
 .prova-barra { position: sticky; bottom: 0; z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; display: flex; gap: 12px; align-items: center; box-shadow: var(--shadow-lg); }
 .prova-barra .meter { flex: 1; }
