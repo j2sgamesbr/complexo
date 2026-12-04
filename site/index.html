@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Plataforma BPE</title>
+<script>try { const t = localStorage.getItem('bpe_tema'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (_) {}</script>
+<link rel="icon" type="image/png" href="img/brasao-96.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Manrope:wght@400..800&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="css/estilo.css">
+<script src="config.js"></script>
+</head>
+<body>
+<div class="shell sem-menu" id="shell">
+  <aside class="side" id="side" hidden aria-label="Menu principal">
+    <a class="marca" href="#/agenda"><img src="img/brasao-96.png" alt="Brasão do BPE" width="46" height="46"><span><b id="nome-plat">Plataforma BPE</b><span id="sub-plat">Batalhão de Polícia Estadual</span></span></a>
+    <nav class="menu" id="menu"></nav>
+    <div class="side-pe" id="side-pe"></div>
+  </aside>
+  <div class="veu" id="veu"></div>
+  <div class="conteudo">
+    <header class="topo" id="topo" hidden>
+      <button class="ico-btn" id="b-menu" type="button" aria-label="Abrir menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <img src="img/brasao-96.png" alt="" width="32" height="32"><b>Plataforma BPE</b>
+      <button class="ico-btn" id="b-tema-topo" type="button" aria-label="Alternar tema"></button>
+    </header>
+    <div class="demo" id="demo" hidden></div>
+    <main id="app"><p class="muted">Carregando…</p></main>
+  </div>
+</div>
+<div class="sheet-bg" id="sheet" hidden><div class="sheet" id="sheet-in" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
