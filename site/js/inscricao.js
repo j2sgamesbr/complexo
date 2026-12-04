@@ -1,6 +1,6 @@
 
-import { db, DEMO } from './db.js';
-import { montarMaterial, fmtNota } from './aula.js';
+import { db, DEMO } from './db.js?v=dev';
+import { montarMaterial, fmtNota } from './aula.js?v=dev';
 const PATENTES = ['Recruta', 'Soldado', 'Cabo', '3º Sargento', '2º Sargento', '1º Sargento', 'Subtenente', 'Aspirante', '2º Tenente', '1º Tenente', 'Capitão', 'Major', 'Tenente-Coronel', 'Coronel'];
 const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];

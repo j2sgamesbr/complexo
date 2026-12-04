@@ -1,6 +1,6 @@
-import { db, DEMO } from './db.js';
-import { VARIAVEIS, preencher, renderDiscord, FERRAMENTAS, EMOJIS, aplicar, fmtData, fmtHora } from './discord.js';
-import { renderConteudo, montarMaterial, AJUDA_MATERIAL, calcPratica, situacaoAluno, SIT_PILL, SIT_TXT, fmtNota, semMarcas } from './aula.js';
+import { db, DEMO } from './db.js?v=dev';
+import { VARIAVEIS, preencher, renderDiscord, FERRAMENTAS, EMOJIS, aplicar, fmtData, fmtHora } from './discord.js?v=dev';
+import { renderConteudo, montarMaterial, AJUDA_MATERIAL, calcPratica, situacaoAluno, SIT_PILL, SIT_TXT, fmtNota, semMarcas } from './aula.js?v=dev';
 
 /* ================================================================ base */
 const CFG = window.BPE_CONFIG || {};

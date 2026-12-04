@@ -1,5 +1,5 @@
 // Portão do Gerador de R.O.: cadastro com senha pessoal (patente, nome, passaporte, senha) e registro de uso para controle.
-import { db, DEMO } from './db.js';
+import { db, DEMO } from './db.js?v=dev';
 
 const PATENTES = ['Recruta', 'Soldado', 'Cabo', '3º Sargento', '2º Sargento', '1º Sargento', 'Subtenente', 'Aspirante', '2º Tenente', '1º Tenente', 'Capitão', 'Major', 'Tenente-Coronel', 'Coronel'];
 const CHAVE = 'bpe_ro';

@@ -1,7 +1,7 @@
 // Camada de dados: Supabase de verdade, ou modo demonstração (dados no navegador).
 const CFG = window.BPE_CONFIG || {};
 export const DEMO = !CFG.SUPABASE_ANON_KEY;
-const CONTEUDO = DEMO ? (await import('./conteudo-demo.js')).default : null;
+const CONTEUDO = DEMO ? (await import('./conteudo-demo.js?v=dev')).default : null;
 const DOMINIO = '@bpe.local'; // usuário sem e-mail vira usuario@bpe.local
 
 export const emailDe = (login) => (login.includes('@') ? login.trim().toLowerCase() : login.trim().toLowerCase() + DOMINIO);
