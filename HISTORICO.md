@@ -1,0 +1,136 @@
+# Histórico do projeto · Plataforma BPE · Complexo
+
+Registro do que foi construído, das decisões tomadas e do que falta, para dar continuidade sem perder contexto.
+Leia junto com o `README.md`, que é o manual de instalação e de uso.
+
+Responsável: **Marreta | @J2Sgames** (Coordenação Geral).
+Última atualização: **04/12/2026**.
+
+---
+
+## 1. Visão geral
+
+Plataforma web do BPE (Batalhão de Polícia Estadual) para o servidor de FiveM RP **Complexo**:
+- equipe com funções e permissões por área (Cursos, Academy);
+- agenda e programação de turmas, anúncios e lembretes no Discord;
+- inscrição pública dos alunos;
+- sala de aula: presença, material, avaliação teórica e prática;
+- relatórios;
+- editor de cursos;
+- Gerador de R.O. com controle de uso.
+
+| Item | Onde |
+|---|---|
+| Site (painel da equipe) | https://j2sgamesbr.github.io/complexo/ · link curto **https://tinyurl.com/bpecomplexo** |
+| Gerador de R.O. | https://j2sgamesbr.github.io/complexo/ro.html · link curto **https://tinyurl.com/bpecomplexo-ro** |
+| Repositório (público) | https://github.com/j2sgamesbr/complexo (ramo `main`) |
+| Pasta local | `D:\Jogos\GTA RP\Complexo\BPE\plataforma` (raiz do repositório) |
+| Banco | Supabase, projeto `vrjbgdulbklpfodpyvuk` (https://vrjbgdulbklpfodpyvuk.supabase.co) |
+
+Os links curtos foram criados no TinyURL **sem conta**. Eles não podem ser editados e não mostram estatísticas, mas valem para sempre.
+
+## 2. Arquitetura
+
+- **Site estático** em `site/` (HTML, CSS e JavaScript puro em módulos, sem etapa de build), publicado no **GitHub Pages** pelo workflow `.github/workflows/pages.yml` a cada push no `main`.
+  - No GitHub, **Settings → Pages → Source** deve estar em **GitHub Actions**.
+  - O workflow troca `?v=dev` pelo código do commit nos `.html` e `.js`. Isso obriga o navegador a baixar a versão nova a cada publicação. O próprio `index.html` pode ficar até 10 minutos em cache: o Ctrl+F5 resolve.
+- **Banco Supabase**: tabelas com regras de segurança (RLS), funções em SQL e PL/pgSQL, `pg_cron` para os lembretes e `pg_net` para chamar os webhooks do Discord. O Storage tem a pasta pública `materiais`, para as imagens do material.
+- **Chave do site**: `site/config.js` tem a URL e a chave **publishable** (`sb_publishable_...`), que é pública por natureza. Com a chave vazia, o site roda em **modo demonstração**, com dados de exemplo só no navegador.
+  - **Nunca** colocar a `service_role` no site.
+- **supabase-js `@2`** (a versão 2 mais recente), carregado do jsDelivr em `site/js/db.js`. **Não fixar 2.45.4**: a chave publishable precisa de versão recente, principalmente no tempo real.
+- Arquivos principais:
+  - `site/js/app.js`: o painel inteiro;
+  - `site/js/db.js`: acesso aos dados, tanto o real quanto o de demonstração;
+  - `site/js/aula.js`: montagem do material e notas;
+  - `site/js/inscricao.js`: página do aluno;
+  - `site/js/ro-acesso.js`: entrada do Gerador de R.O.;
+  - `site/ro.html`: o gerador.
+
+### SQL: ordem de execução
+
+Rodar à mão no **Supabase → SQL Editor**, um arquivo de cada vez, nesta ordem:
+
+1. `01_etapa1.sql`: equipe, agenda, inscrições, Discord, lembretes.
+2. `02_etapa2_aula.sql`: aula, material, provas, avaliação prática, conteúdo migrado. **A versão final da função `inscrever` fica aqui** (o 01 não a cria mais).
+3. `03_gerador_ro.sql`: cadastro com senha e controle do Gerador de R.O.
+4. `04_editor_cursos.sql`: histórico de alterações, imagens (Storage), duplicar curso.
+5. `05_perfis_permissao.sql`: perfis de permissão e exclusão de pessoas. **Ele reescreve as regras de segurança do 01 ao 04.**
+6. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
+
+Regra: **se rodar de novo qualquer arquivo anterior, rode em seguida os arquivos posteriores até o 99.** Todos podem ser rodados de novo sem perder dados.
+
+Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no SQL Editor.
+
+### Configuração do Supabase (feita)
+
+- **Authentication → Email**: provedor ligado e **Confirm email desligado**. Quem entra só com usuário usa `usuario@bpe.local` por trás.
+- **Authentication → URL Configuration → Site URL**: `https://j2sgamesbr.github.io/complexo/`.
+- **Allow new users to sign up**: ligado. O primeiro cadastro virou Coordenação Geral (Marreta, passaporte 11323).
+
+## 3. Linha do tempo (04/12/2026)
+
+1. **Etapa 1 publicada.** O repositório foi montado na pasta `plataforma`, com o site em `site/` e o deploy pelo workflow. O README original mandava publicar a raiz, onde não há `index.html`.
+   - Chave publishable no `config.js` e supabase-js `@2`.
+   - Push liberado ao adicionar a conta **Jsilveira1** (credencial do Windows) como colaboradora do repositório `j2sgamesbr/complexo`.
+2. **Permissões de tabela.** O projeto do Supabase não dá acesso automático às tabelas criadas por SQL. Criado o `99_permissoes.sql` (grants para `authenticated` e privilégios padrão para tabelas futuras).
+3. **Etapas 2 a 4 integradas** (aula, relatórios, Gerador de R.O., editor de cursos e importação de arquivos Word com mammoth.js), vindas da outra instância do Claude. Correções aplicadas na integração:
+   - **Inscrição:** alterar ou desistir de uma inscrição exige a chave dela, que fica no aparelho do aluno. Antes, quem sabia o passaporte de alguém podia cancelar a vaga dele. Novo parâmetro `p_chave`.
+   - **Rodar o 01 de novo** não desfaz mais o 02.
+   - **`enviar_prova`:** respostas vazias ou não inteiras contam como em branco.
+   - **Storage:** visitantes não listam a pasta de imagens.
+4. **Gerador de R.O. com senha pessoal**:
+   - criada no primeiro acesso, guardada como hash bcrypt (`pgcrypto`);
+   - 5 erros travam o passaporte por 15 minutos;
+   - "Esqueci minha senha" com instruções;
+   - a Coordenação pode **Redefinir senha** (usa a coluna `reentrada_liberada`) e **Excluir** cadastro;
+   - a função `ro_entrar` devolve `{erro}` em vez de exceção, para a contagem de tentativas ficar gravada.
+5. **Perfis de permissão** (`05_perfis_permissao.sql`):
+   - catálogo de 13 permissões e perfis editáveis. Supervisor, Instrutor e Estagiário vêm de fábrica;
+   - ajustes individuais por área (`extras`/`removidas`);
+   - funções `tenho(perm, area)` e `tenho_algum(perm)`;
+   - todas as regras de segurança reescritas;
+   - **Excluir pessoa**, só para a Coordenação e só para quem nunca deu aula.
+   - No painel: tela **Perfis de permissão**, e a **Equipe** com perfil por área e o botão ⚙.
+6. **Cache do navegador** resolvido com a versão nos arquivos. A engrenagem ⚙ fica sempre visível, com explicação quando está desativada.
+7. **Links curtos** criados no TinyURL.
+
+## 4. Decisões que valem daqui para frente
+
+- **Permissões:**
+  - personalização **por área**;
+  - **só a Coordenação Geral** edita perfis;
+  - quem tem "Montar a equipe da área" só atribui permissões que ele próprio tem e não nomeia gestores de equipe;
+  - excluir pessoa **só se ela nunca deu aula**; caso contrário, Bloquear.
+- **A segurança fica no banco (RLS e funções)**, não só na tela. Toda permissão nova precisa:
+  - entrar em `catalogo_permissoes()` no SQL;
+  - entrar em `PERMISSOES` no `app.js`;
+  - ser usada nas regras.
+- **Gerador de R.O.:** entrada por passaporte e senha. O aparelho lembra o login até a pessoa clicar em "sair".
+- **Textos para o usuário** em português claro, sem jargão técnico.
+
+## 5. Como trabalhar no projeto
+
+- **Publicar:** `git add . && git commit -m "..." && git push` dentro da pasta `plataforma`. O deploy leva cerca de 1 minuto; acompanhe na aba **Actions**.
+- **Quando houver SQL novo:** rode o SQL no Supabase **antes** de publicar o site que depende dele.
+- **Testar sem mexer no banco:** sirva uma cópia de `site/` com `SUPABASE_ANON_KEY: ''` (modo demonstração) e abra no navegador. O modo demonstração tem regras de permissão simplificadas: as regras completas só valem no banco real.
+
+### Entregas da outra instância do Claude
+
+As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos na raiz, a chave vazia e o supabase-js 2.45.4. O zip pode ser mais novo que a pasta extraída: **sempre use o zip**. Para encaixar:
+
+1. Copie os arquivos do site para `site/` e os SQL para `supabase/`.
+2. Mantenha a chave publishable, o `@2` e os `?v=dev`.
+3. Não reverta as correções listadas na seção 3.
+4. O ideal é a outra instância partir dos arquivos do repositório e mandar só o que mudou.
+
+## 6. Pendências e ideias
+
+- [ ] Testar os perfis com uma pessoa real (instrutor ou estagiário logado) e confirmar que ela vê só o que deve.
+- [ ] Melhorar o ambiente do Gerador de R.O. (mais intuitivo e organizado). Em andamento.
+- [ ] Opcional: mostrar o link curto do gerador no campo "Link para divulgar" da tela do Gerador de R.O. no painel.
+- [ ] Opcional: criar conta no TinyURL ou no Bitly para ter links editáveis e contagem de cliques.
+
+**Limitações conhecidas:**
+- Inscrições feitas na etapa 1, antes da chave, não podem ser alteradas pelo aluno: só pelo instrutor.
+- O SQL é validado por leitura, não por execução automática.
+- O `index.html` pode ficar até 10 minutos em cache depois de uma publicação.
