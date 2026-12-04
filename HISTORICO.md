@@ -139,6 +139,8 @@ As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos n
 - [ ] Opcional: mostrar o link curto do gerador no campo "Link para divulgar" da tela do Gerador de R.O. no painel.
 - [ ] Opcional: criar conta no TinyURL ou no Bitly para ter links editáveis e contagem de cliques.
 
+**Se uma mudança não aparecer no site:** veja na aba **Actions** se a publicação deu certo. Em 04/12/2026 o passo `deploy-pages` falhou ("No artifacts named github-pages") e o site ficou na versão anterior. Foi resolvido atualizando o workflow para `actions/checkout@v5` e `actions/upload-pages-artifact@v4`. Se falhar de novo, clique em **Re-run jobs** na aba Actions.
+
 **Limitações conhecidas:**
 - Inscrições feitas na etapa 1, antes da chave, não podem ser alteradas pelo aluno: só pelo instrutor.
 - O SQL é validado por leitura, não por execução automática.
