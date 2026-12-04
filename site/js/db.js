@@ -1,6 +1,7 @@
 // Camada de dados: Supabase de verdade, ou modo demonstração (dados no navegador).
 const CFG = window.BPE_CONFIG || {};
 export const DEMO = !CFG.SUPABASE_ANON_KEY;
+const CONTEUDO = DEMO ? (await import('./conteudo-demo.js')).default : null;
 const DOMINIO = '@bpe.local'; // usuário sem e-mail vira usuario@bpe.local
 
 export const emailDe = (login) => (login.includes('@') ? login.trim().toLowerCase() : login.trim().toLowerCase() + DOMINIO);
@@ -16,6 +17,21 @@ function erro(e) {
   return new Error(m.replace(/^.*?ERROR:\s*/, ''));
 }
 const ok = ({ data, error }) => { if (error) throw erro(error); return data; };
+const emLotes = async (ids, fn) => { const out = []; for (let i = 0; i < ids.length; i += 80) out.push(...(await fn(ids.slice(i, i + 80)))); return out; };
+// reduz a imagem antes de enviar (economiza espaço e deixa o material leve)
+async function reduzirImagem(blob, max = 1600, q = 0.85) {
+  if (!/^image\/(png|jpe?g|webp)$/i.test(blob.type || '')) return blob; // GIF e outros vão como estão
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha(new Error('Não foi possível ler a imagem.')); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    if (k === 1 && blob.size < 400000) return blob;
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise(ok => c.toBlob(b => ok(b || blob), 'image/webp', q));
+  } finally { URL.revokeObjectURL(url); }
+}
+const RO_COLS = 'id, passaporte, nome, patente, status, criado_em, ultimo_acesso, acessos, copias, reentrada_liberada';
 
 /* ============================================================ SUPABASE */
 function supabaseDB() {
@@ -83,7 +99,9 @@ function supabaseDB() {
     async excluirInscricao(id) { return ok(await (await c()).from('inscricoes').delete().eq('id', id)); },
     assinar(turmaId, cb) {
       let canal = null, vivo = true;
-      c().then(s => { if (!vivo) return; canal = s.channel('insc-' + turmaId).on('postgres_changes', { event: '*', schema: 'public', table: 'inscricoes', filter: 'turma_id=eq.' + turmaId }, () => cb()).subscribe(); });
+      c().then(s => { if (!vivo) return; canal = s.channel('insc-' + turmaId);
+        ['inscricoes', 'provas', 'avaliacoes'].forEach(tb => canal.on('postgres_changes', { event: '*', schema: 'public', table: tb, filter: 'turma_id=eq.' + turmaId }, () => cb()));
+        canal.subscribe(); });
       return () => { vivo = false; if (canal) sb.removeChannel(canal); };
     },
 
@@ -93,14 +111,57 @@ function supabaseDB() {
     async postarDiscord(turmaId, conteudo, tipo = 'ANUNCIO') { return ok(await (await c()).rpc('postar_discord', { p_turma: turmaId, p_conteudo: conteudo, p_tipo: tipo })); },
 
     async turmaPublica(token) { return ok(await (await c()).rpc('turma_publica', { p_token: token })); },
-    async inscrever(token, d) { return ok(await (await c()).rpc('inscrever', { p_token: token, p_passaporte: d.passaporte, p_nome: d.nome, p_patente: d.patente, p_discord: d.discord_id || '', p_confirmado: d.confirmado })); },
+    async inscrever(token, d) { return ok(await (await c()).rpc('inscrever', { p_token: token, p_passaporte: d.passaporte, p_nome: d.nome, p_patente: d.patente, p_discord: d.discord_id || '', p_confirmado: d.confirmado, p_chave: d.chave || null })); },
+
+    // ---- etapa 2: conteúdo dos cursos e aula
+    async materiais(cid) { let q = (await c()).from('materiais').select(cid ? '*' : 'id, curso_id, ordem, titulo, ativo').order('ordem'); if (cid) q = q.eq('curso_id', cid); return ok(await q); },
+    async salvarMaterial(m) { return ok(await (await c()).from('materiais').upsert({ ...m, atualizado_em: new Date().toISOString() }).select().single()); },
+    async excluirMaterial(id) { return ok(await (await c()).from('materiais').delete().eq('id', id)); },
+    async questoes(cid) { let q = (await c()).from('questoes').select('*').order('ordem'); if (cid) q = q.eq('curso_id', cid); return ok(await q); },
+    async salvarQuestao(x) { return ok(await (await c()).from('questoes').upsert({ ...x, atualizado_em: new Date().toISOString() }).select().single()); },
+    async excluirQuestao(id) { return ok(await (await c()).from('questoes').delete().eq('id', id)); },
+    async criterios(cid) { let q = (await c()).from('criterios').select('*').order('ordem'); if (cid) q = q.eq('curso_id', cid); return ok(await q); },
+    async salvarCriterio(x) { return ok(await (await c()).from('criterios').upsert({ ...x, atualizado_em: new Date().toISOString() }).select().single()); },
+    async excluirCriterio(id) { return ok(await (await c()).from('criterios').delete().eq('id', id)); },
+    async incluirAluno(tid, d) { return ok(await (await c()).from('inscricoes').insert({ turma_id: tid, passaporte: String(d.passaporte).trim().toUpperCase(), nome: d.nome.trim(), patente: d.patente, origem: 'MANUAL', presente: true, confirmado: true }).select().single()); },
+    async ajustarVarias(ids, patch) { if (!ids.length) return; return ok(await (await c()).from('inscricoes').update(patch).in('id', ids)); },
+    async inscricoesDe(tids) { const s = await c(); return emLotes(tids, async (l) => ok(await s.from('inscricoes').select('*').in('turma_id', l))); },
+    async provas(tids) { const s = await c(); return emLotes(tids, async (l) => ok(await s.from('provas').select('*').in('turma_id', l).order('enviado_em'))); },
+    async avaliacoes(tids) { const s = await c(); return emLotes(tids, async (l) => ok(await s.from('avaliacoes').select('*').in('turma_id', l).order('criado_em'))); },
+    async salvarAvaliacao(a) { const id = await uid(); return ok(await (await c()).from('avaliacoes').upsert({ ...a, avaliador_id: id, criado_em: new Date().toISOString() }, { onConflict: 'inscricao_id,criterio_id,tentativa' }).select().single()); },
+    async excluirAvaliacao(id) { return ok(await (await c()).from('avaliacoes').delete().eq('id', id)); },
+    async excluirProva(id) { return ok(await (await c()).from('provas').delete().eq('id', id)); },
+    async aulaAluno(token, chave) { return ok(await (await c()).rpc('aula_aluno', { p_token: token, p_chave: chave })); },
+    async provaAluno(token, chave) { return ok(await (await c()).rpc('prova_aluno', { p_token: token, p_chave: chave })); },
+    async enviarProva(token, chave, respostas) { return ok(await (await c()).rpc('enviar_prova', { p_token: token, p_chave: chave, p_respostas: respostas })); },
+
+    // ---- editor de cursos
+    async enviarImagem(cid, blob) {
+      const s = await c(); const b = await reduzirImagem(blob);
+      if (b.size > 5 * 1024 * 1024) throw new Error('Imagem muito grande (máximo 5 MB).');
+      const ext = (b.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+      const caminho = `${cid}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      ok(await s.storage.from('materiais').upload(caminho, b, { contentType: b.type, cacheControl: '31536000', upsert: false }));
+      return s.storage.from('materiais').getPublicUrl(caminho).data.publicUrl;
+    },
+    async versoes(cid) { return ok(await (await c()).from('conteudo_versoes').select('*').eq('curso_id', cid).order('quando', { ascending: false }).limit(300)); },
+    async duplicarCurso(id, area, nome, sigla) { return ok(await (await c()).rpc('duplicar_curso', { p_curso: id, p_area: area, p_nome: nome, p_sigla: sigla || null })); },
+
+    // ---- etapa 4: gerador de R.O.
+    async roEntrar(d) { return ok(await (await c()).rpc('ro_entrar', { p_patente: d.patente, p_nome: d.nome, p_passaporte: d.passaporte })); },
+    async roAcesso(chave) { return ok(await (await c()).rpc('ro_acesso', { p_chave: chave })); },
+    async roUso(chave, tipo, detalhe) { return ok(await (await c()).rpc('ro_uso', { p_chave: chave, p_tipo: tipo, p_detalhe: detalhe || '' })); },
+    async roUsuarios() { return ok(await (await c()).from('ro_usuarios').select(RO_COLS).order('ultimo_acesso', { ascending: false, nullsFirst: false })); },
+    async roUsos(de) { return ok(await (await c()).from('ro_usos').select('*').gte('quando', de).order('quando', { ascending: false }).limit(5000)); },
+    async roStatus(id, status) { return ok(await (await c()).from('ro_usuarios').update({ status }).eq('id', id).select(RO_COLS).single()); },
+    async roLiberar(id) { return ok(await (await c()).from('ro_usuarios').update({ reentrada_liberada: true }).eq('id', id).select(RO_COLS).single()); },
   };
 }
 
 /* ======================================================= DEMONSTRAÇÃO */
 // Mesmas regras do banco, simplificadas, com dados guardados no navegador (localStorage).
 function demoDB() {
-  const CHAVE = 'bpe_demo_v1';
+  const CHAVE = 'bpe_demo_v2';
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Math.random().toString(36).slice(2) + Date.now().toString(36));
   const agora = () => new Date().toISOString();
   const h = (dias, hora, min = 0) => { const d = new Date(); d.setDate(d.getDate() + dias); d.setHours(hora, min, 0, 0); return d.toISOString(); };
@@ -132,15 +193,78 @@ function demoDB() {
     const nomes = [['Lucas Prado', 'Recruta', '1187'], ['Bia Moreira', 'Soldado', '2034'], ['Rafa Dutra', 'Cabo', '3310'], ['Caio Nunes', 'Soldado', '4402'], ['Duda Lima', '3º Sargento', '5120']];
     const inscricoes = nomes.map(([nome, patente, passaporte], i) => ({ id: uuid(), turma_id: turmas[0].id, nome: 'Exemplo · ' + nome, patente, passaporte, discord_id: i % 2 ? '' : '1100000000000000' + (10 + i), confirmado: i !== 3, criado_em: agora(), atualizado_em: agora() }))
       .concat(nomes.slice(0, 3).map(([nome, patente, passaporte]) => ({ id: uuid(), turma_id: turmas[1].id, nome: 'Exemplo · ' + nome, patente, passaporte, discord_id: '', confirmado: true, criado_em: agora(), atualizado_em: agora() })));
+    const ins = (turma, nome, patente, passaporte, extra = {}) => ({ id: uuid(), turma_id: turma, nome, patente, passaporte, discord_id: '', confirmado: true, chave: uuid(), presente: false, conteudo_liberado: false, prova_liberada: false, tentativas: 1, origem: 'LINK', criado_em: agora(), atualizado_em: agora(), ...extra });
+    inscricoes.forEach(i => Object.assign(i, { chave: uuid(), presente: false, conteudo_liberado: false, prova_liberada: false, tentativas: 1, origem: 'LINK' }));
+
+    // conteúdo dos cursos (o mesmo da plataforma antiga)
+    const materiais = [], questoes = [], criterios = [];
+    [['ACOMP', C.acomp], ['MODMAP', C.mod]].forEach(([sig, cid]) => {
+      CONTEUDO[sig].materiais.forEach(m => materiais.push({ id: uuid(), curso_id: cid, ativo: true, ...m }));
+      CONTEUDO[sig].questoes.forEach(q => questoes.push({ id: uuid(), curso_id: cid, ativa: true, ...q }));
+      CONTEUDO[sig].criterios.forEach(c => criterios.push({ id: uuid(), curso_id: cid, ...c }));
+    });
+    materiais.push({ id: uuid(), curso_id: C.acad, ordem: 1, ativo: true, titulo: 'Boas-vindas à Academy', conteudo: 'Exemplo de material da Academy.\nDICA: Edite este conteúdo em Cursos → Conteúdo.' });
+    [['Qual código significa "afirmativo"?', ['10-4', '10-20', '10-66', '10-80']], ['O que significa 10-20?', ['Localização', 'A caminho', 'Afirmativo', 'Oficial ferido']], ['A quem o recruta deve se apresentar ao entrar em serviço?', ['Ao oficial de maior patente presente', 'A qualquer civil', 'A ninguém', 'Ao último que chegou']], ['Como deve ser a comunicação no rádio?', ['Simples e objetiva', 'Longa e detalhada', 'Só com gírias', 'Somente por texto']]]
+      .forEach(([pergunta, opcoes], i) => questoes.push({ id: uuid(), curso_id: C.acad, ordem: i + 1, topico: 'Integração', pergunta, opcoes, correta: 0, ativa: true }));
+
+    // aula acontecendo agora
+    const ini = new Date(Date.now() - 20 * 60000); ini.setMinutes(Math.floor(ini.getMinutes() / 5) * 5, 0, 0);
+    const aula = t(C.acomp, 0, 0, P.inst, 'Garagem do BPE', 10, P.est, { status: 'EM_ANDAMENTO' });
+    aula.inicio = ini.toISOString(); aula.fim = mais(aula.inicio, 60); turmas.push(aula);
+    const naAula = [['Pedro Alves', 'Soldado', '6101'], ['Lia Castro', 'Recruta', '6102'], ['Téo Barros', 'Cabo', '6103'], ['Nina Rocha', 'Soldado', '6104'], ['Gui Faria', 'Recruta', '6105'], ['Ana Prates', 'Soldado', '6106']]
+      .map(([n, pt, ps], k) => ins(aula.id, n, pt, ps, { presente: k < 4, conteudo_liberado: k < 4, prova_liberada: k > 0 && k < 3, confirmado: k !== 5 }));
+    inscricoes.push(...naAula);
+
+    // histórico para os relatórios (turmas já concluídas)
+    let semente_ = 7; const rnd = () => { semente_ = (semente_ * 1103515245 + 12345) % 2147483648; return semente_ / 2147483648; };
+    const NOMES = ['Caio Prado', 'Bruno Lemos', 'Iara Souza', 'Rui Matos', 'Lara Dias', 'Otto Reis', 'Vivi Neves', 'Davi Luz', 'Gabi Torres', 'Enzo Lima', 'Mila Costa', 'Igor Paz', 'Sara Brito', 'Leo Ramos', 'Bia Fontes', 'Hugo Sales', 'Tati Mendes', 'Joca Pires', 'Rita Gomes', 'Nico Alves', 'Duda Melo', 'Fábio Rios', 'Jade Moura', 'Lucas Veiga'];
+    const PATS = ['Recruta', 'Recruta', 'Soldado', 'Soldado', 'Cabo', '3º Sargento'];
+    const provas = [], avaliacoes = [];
+    const hist = [[C.acomp, 85, P.inst2], [C.mod, 78, P.inst], [C.acad, 70, P.sup], [C.acomp, 63, P.inst2], [C.mod, 55, P.inst], [C.mod, 41, P.inst2], [C.acad, 36, P.sup], [C.acomp, 29, P.inst], [C.mod, 22, P.inst], [C.acomp, 15, P.inst2], [C.mod, 9, P.inst], [C.acad, 6, P.sup]];
+    hist.forEach(([cid, dias, inst], hi) => {
+      const tt = t(cid, -dias, 20, inst, cid === C.acad ? 'Auditório da Academy' : 'Sala de briefing do BPE', 12, hi % 3 === 0 ? P.est : null, { status: 'CONCLUIDA', anunciado_em: h(-dias - 2, 15) });
+      turmas.push(tt);
+      const qs = questoes.filter(q => q.curso_id === cid), crs = criterios.filter(c => c.curso_id === cid && c.ativo);
+      const n = 6 + Math.floor(rnd() * 6);
+      for (let k = 0; k < n; k++) {
+        const nm = NOMES[(hi * 5 + k) % NOMES.length], passaporte = String(7000 + ((hi * 5 + k) % NOMES.length) * 7);
+        const presente = rnd() < 0.82;
+        const i = ins(tt.id, nm, PATS[(hi + k) % PATS.length], passaporte, { presente, confirmado: true, conteudo_liberado: presente, criado_em: h(-dias - 1, 12) });
+        inscricoes.push(i);
+        if (!presente) continue;
+        const habil = 0.55 + rnd() * 0.45; let tent = 1;
+        while (tent <= 2) {
+          const det = qs.map((q, qi) => { const okq = rnd() < habil + (tent - 1) * 0.15; return { n: qi + 1, questao_id: q.id, topico: q.topico, pergunta: q.pergunta, marcada: okq ? q.opcoes[q.correta] : q.opcoes[(q.correta + 1) % 4], correta: q.opcoes[q.correta], ok: okq }; });
+          const acertos = det.filter(d => d.ok).length, nota = Math.round((acertos / det.length) * 100) / 10;
+          const cur = { nota_minima: cid === C.acad ? 6 : 7 };
+          provas.push({ id: uuid(), inscricao_id: i.id, turma_id: tt.id, curso_id: cid, tentativa: tent, enviado_em: mais(tt.inicio, 40 + tent * 10), acertos, total: det.length, nota, situacao: nota >= cur.nota_minima ? 'APROVADO' : 'REPROVADO', detalhe: det });
+          if (nota >= cur.nota_minima || rnd() < 0.5) break; i.tentativas = ++tent;
+        }
+        crs.forEach(cr => { const nota = Math.round((6 + rnd() * 4) * 10) / 10; avaliacoes.push({ id: uuid(), inscricao_id: i.id, turma_id: tt.id, criterio_id: cr.id, tentativa: 1, avaliador_id: inst, criado_em: mais(tt.inicio, 30), nota, situacao: nota >= cr.nota_minima ? 'APROVADO' : 'REPROVADO', eliminado: false, registro: {} }); });
+      }
+    });
+    // uma prova já entregue na aula de agora
+    { const i = naAula[0], qs = questoes.filter(q => q.curso_id === C.acomp); const det = qs.map((q, qi) => ({ n: qi + 1, questao_id: q.id, topico: q.topico, pergunta: q.pergunta, marcada: q.opcoes[qi % 5 ? q.correta : 1], correta: q.opcoes[q.correta], ok: qi % 5 !== 0 || q.correta === 1 })); const acertos = det.filter(d => d.ok).length; const nota = Math.round(acertos / det.length * 100) / 10;
+      provas.push({ id: uuid(), inscricao_id: i.id, turma_id: aula.id, curso_id: C.acomp, tentativa: 1, enviado_em: agora(), acertos, total: det.length, nota, situacao: nota >= 7 ? 'APROVADO' : 'REPROVADO', detalhe: det }); }
+
+    // gerador de R.O.
+    const ro_usuarios = [], ro_usos = [];
+    [['Cabo', 'Marreta', '11323'], ['Soldado', 'Lucas Prado', '1187'], ['Cabo', 'Rafa Dutra', '3310'], ['2º Sargento', 'Juliana Bloom', '2201'], ['Recruta', 'Gui Faria', '6105']].forEach(([patente, nome, passaporte], k) => {
+      const u = { id: uuid(), chave: uuid(), passaporte, nome, patente, status: k === 4 ? 'BLOQUEADO' : 'ATIVO', criado_em: h(-40 + k * 6, 14), ultimo_acesso: null, acessos: 0, copias: 0 }; ro_usuarios.push(u);
+      const usos = Math.floor(4 + rnd() * 30);
+      for (let j = 0; j < usos; j++) { const quando = h(-Math.floor(rnd() * 30), 10 + Math.floor(rnd() * 12), Math.floor(rnd() * 60)); const tipo = j % 3 === 0 ? 'ACESSO' : rnd() < 0.8 ? 'RELATORIO' : 'MENSAGEM'; ro_usos.push({ id: ro_usos.length + 1, usuario_id: u.id, quando, tipo, detalhe: tipo === 'RELATORIO' ? ['10-31', '10-34', 'Roubo de Veículo', 'Disparos', 'Corrida Ilegal'][j % 5] : '' }); if (tipo === 'ACESSO') u.acessos++; else u.copias++; if (!u.ultimo_acesso || quando > u.ultimo_acesso) u.ultimo_acesso = quando; }
+    });
+
     return {
+      materiais, questoes, criterios, provas, avaliacoes, ro_usuarios, ro_usos,
       perfis,
       areas: [{ id: A.cursos, nome: 'Cursos', descricao: 'Especializações do BPE.', cor: '#b87a0a', ordem: 1 }, { id: A.academy, nome: 'Academy', descricao: 'Formação conduzida pela equipe da Academy.', cor: '#2a5aa8', ordem: 2 }],
       areas_discord: [{ area_id: A.cursos, webhook_url: 'https://discord.com/api/webhooks/exemplo/demo', cargo_id: '' }],
       membros: [{ perfil_id: P.sup, area_id: A.cursos, funcao: 'SUPERVISOR' }, { perfil_id: P.inst, area_id: A.cursos, funcao: 'INSTRUTOR' }, { perfil_id: P.inst2, area_id: A.cursos, funcao: 'INSTRUTOR' }, { perfil_id: P.est, area_id: A.cursos, funcao: 'ESTAGIARIO' }, { perfil_id: P.sup, area_id: A.academy, funcao: 'SUPERVISOR' }],
       cursos: [
-        { id: C.acomp, area_id: A.cursos, nome: 'Curso de Acompanhamento', sigla: 'ACOMP', descricao: 'Procedimentos de acompanhamento (10-80) do BPE.', duracao_min: 60, vagas_padrao: 10, cor: '#b87a0a', ativo: true },
-        { id: C.mod, area_id: A.cursos, nome: 'Modulação e Mapeamento', sigla: 'MODMAP', descricao: 'Como modular no rádio: acompanhamento, troca de veículo, crise, códigos 10, códigos de patrulha e referências de localização.', duracao_min: 60, vagas_padrao: 12, cor: '#2a5aa8', ativo: true },
-        { id: C.acad, area_id: A.academy, nome: 'Integração de Recrutas', sigla: 'INT', descricao: 'Exemplo de curso da Academy.', duracao_min: 90, vagas_padrao: 20, cor: '#1f7a4d', ativo: true },
+        { id: C.acomp, area_id: A.cursos, nome: 'Curso de Acompanhamento', sigla: 'ACOMP', descricao: 'Procedimentos de acompanhamento (10-80) do BPE.', duracao_min: 60, vagas_padrao: 10, cor: '#b87a0a', ativo: true, nota_minima: 7, mostrar_nota: false },
+        { id: C.mod, area_id: A.cursos, nome: 'Modulação e Mapeamento', sigla: 'MODMAP', descricao: 'Como modular no rádio: acompanhamento, troca de veículo, crise, códigos 10, códigos de patrulha e referências de localização.', duracao_min: 60, vagas_padrao: 12, cor: '#2a5aa8', ativo: true, nota_minima: 7, mostrar_nota: false },
+        { id: C.acad, area_id: A.academy, nome: 'Integração de Recrutas', sigla: 'INT', descricao: 'Exemplo de curso da Academy.', duracao_min: 90, vagas_padrao: 20, cor: '#1f7a4d', ativo: true, nota_minima: 6, mostrar_nota: true },
       ],
       modelos_anuncio: [{ id: uuid(), area_id: null, curso_id: null, nome: 'Anúncio padrão de curso', padrao: true, atualizado_em: agora(), conteudo: '# 📢 {curso}\n**{area} · Batalhão de Polícia Estadual**\n\n🗓️ **Data:** {data_discord}\n⏰ **Começa:** {relativo}\n👮 **Instrutor:** {instrutor}\n📍 **Local:** {local}\n🎟️ **Vagas:** {vagas}\n\n{descricao}\n\n✅ **Confirme sua presença:** {link}\n-# Informe seu ID do Discord na inscrição para ser marcado nos lembretes de 30 e 10 minutos antes.' }],
       turmas, inscricoes, postagens: [], eu: null,
@@ -151,6 +275,7 @@ function demoDB() {
   const gravar = () => { memoria = JSON.stringify(D); try { localStorage.setItem(CHAVE, memoria); } catch (_) {} };
   const carregar = () => { let txt = null; try { txt = localStorage.getItem(CHAVE); } catch (_) {} try { D = JSON.parse(txt || memoria); } catch (_) { D = null; } if (!D || !D.perfis) { D = semente(); gravar(); } };
   carregar();
+  window.__bpeImagemDemo = (u) => (D.imagens || {})[String(u).slice(9)] || '';
   const espera = (v) => new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(v === undefined ? null : v))), 120));
   const falha = (m) => new Promise((_, rej) => setTimeout(() => rej(new Error(m)), 120));
   const eu = () => D.perfis.find(p => p.id === D.eu && p.status === 'ATIVO');
@@ -160,6 +285,35 @@ function demoDB() {
   const programa = (area) => coord() || ['SUPERVISOR', 'INSTRUTOR'].includes(funcao(area));
   const areaCurso = (id) => (D.cursos.find(c => c.id === id) || {}).area_id;
   const exige = (cond) => { if (!cond) throw new Error('Você não tem permissão para fazer isso.'); };
+  const conduz = (t) => !!t && (gere(areaCurso(t.curso_id)) || (!!eu() && (t.instrutor_id === D.eu || (t.auxiliar_id && t.auxiliar_id === D.eu))));
+  const turmaDe = (id) => D.turmas.find(x => x.id === id);
+  const hs = (str) => { let x = 2166136261; for (let i = 0; i < str.length; i++) { x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
+  const ordemProva = (chave, cid, tent) => D.questoes.filter(q => q.curso_id === cid && q.ativa)
+    .map(q => ({ q, k: hs(chave + ':' + tent + ':' + q.id), perm: [0, 1, 2, 3].sort((a, b) => hs(chave + ':' + tent + ':' + q.id + ':' + a) - hs(chave + ':' + tent + ':' + q.id + ':' + b)) }))
+    .sort((a, b) => a.k - b.k);
+  const alunoDaAula = (token, chave) => { const t = D.turmas.find(x => x.token === token); const i = t && D.inscricoes.find(x => x.turma_id === t.id && x.chave === chave); if (!i) throw new Error('Acesso de aluno inválido. Use o link pessoal que o instrutor passou.'); return [t, i]; };
+  const protege = (i) => { if (!i.presente) { i.conteudo_liberado = false; i.prova_liberada = false; } };
+  const gereCurso = (cid) => gere(areaCurso(cid));
+  const copia = (x) => (x ? JSON.parse(JSON.stringify(x)) : null);
+  const versao = (tipo, cid, antes, depois) => {
+    const a = copia(antes), d = copia(depois);
+    if (a && d && JSON.stringify({ ...a, atualizado_em: 0 }) === JSON.stringify({ ...d, atualizado_em: 0 })) return;
+    D.versoes = D.versoes || [];
+    D.versoes.push({ id: D.versoes.length + 1, curso_id: cid, tipo, item_id: (d || a).id, acao: !a ? 'CRIOU' : !d ? 'EXCLUIU' : 'ALTEROU', antes: a, depois: d, autor_id: D.eu, quando: agora() });
+  };
+  // grava criando, alterando ou recriando (restaurar algo excluído) e registra no histórico
+  const gravarItem = (lista, tipo, item) => {
+    const atual = item.id && D[lista].find(x => x.id === item.id);
+    const antes = copia(atual);
+    let novo;
+    if (atual) novo = Object.assign(atual, item, { atualizado_em: agora() });
+    else { novo = { id: uuid(), ...item, atualizado_em: agora() }; D[lista].push(novo); }
+    versao(tipo, novo.curso_id, antes, novo); return novo;
+  };
+  const pub = (t) => {
+    const c = D.cursos.find(x => x.id === t.curso_id), a = D.areas.find(x => x.id === c.area_id), p = D.perfis.find(x => x.id === t.instrutor_id);
+    return { curso: c.nome, area: a.nome, descricao: c.descricao, inicio: t.inicio, fim: t.fim, local: t.local, vagas: t.vagas, status: t.status, instrutor: (p.patente + ' ' + p.nome).trim(), confirmados: D.inscricoes.filter(i => i.turma_id === t.id && i.confirmado).length };
+  };
   const op = (fn) => { carregar(); try { const r = fn(); gravar(); return espera(r); } catch (e) { return falha(e.message); } };
 
   return {
@@ -200,7 +354,7 @@ function demoDB() {
       D.membros = D.membros.filter(m => !(m.perfil_id === pid && m.area_id === area)); if (f) D.membros.push({ perfil_id: pid, area_id: area, funcao: f }); return true;
     }),
     cursos: () => op(() => (eu() ? D.cursos : [])),
-    salvarCurso: (c) => op(() => { exige(gere(c.area_id)); if (c.id) { Object.assign(D.cursos.find(x => x.id === c.id), c); return c; } const n = { id: uuid(), ativo: true, ...c }; D.cursos.push(n); return n; }),
+    salvarCurso: (c) => op(() => { exige(gere(c.area_id)); if (c.id) { const at = D.cursos.find(x => x.id === c.id); const antes = copia(at); Object.assign(at, c); versao('CURSO', at.id, antes, at); return c; } const n = { id: uuid(), ativo: true, ...c }; D.cursos.push(n); return n; }),
     turmas: (de, ate) => op(() => (eu() ? D.turmas.filter(t => t.inicio >= de && t.inicio < ate).sort((a, b) => a.inicio.localeCompare(b.inicio)) : [])),
     turma: (id) => op(() => (eu() ? D.turmas.find(t => t.id === id) || null : null)),
     salvarTurma: (t) => op(() => {
@@ -218,11 +372,103 @@ function demoDB() {
     excluirTurma: (id) => op(() => { const t = D.turmas.find(x => x.id === id); exige(gere(areaCurso(t.curso_id))); D.turmas = D.turmas.filter(x => x.id !== id); D.inscricoes = D.inscricoes.filter(i => i.turma_id !== id); return true; }),
     inscricoes: (tid) => op(() => (eu() ? D.inscricoes.filter(i => i.turma_id === tid).sort((a, b) => a.criado_em.localeCompare(b.criado_em)) : [])),
     contagem: (ids) => op(() => D.inscricoes.filter(i => i.confirmado && ids.includes(i.turma_id)).reduce((m, i) => ((m[i.turma_id] = (m[i.turma_id] || 0) + 1), m), {})),
-    ajustarInscricao: (id, patch) => op(() => { const i = D.inscricoes.find(x => x.id === id); Object.assign(i, patch); return true; }),
+    ajustarInscricao: (id, patch) => op(() => { const i = D.inscricoes.find(x => x.id === id); exige(conduz(turmaDe(i.turma_id))); const { chave, turma_id, ...resto } = patch; Object.assign(i, resto, { atualizado_em: agora() }); protege(i); return true; }),
+    ajustarVarias: (ids, patch) => op(() => { const { chave, turma_id, ...resto } = patch; D.inscricoes.filter(i => ids.includes(i.id)).forEach(i => { exige(conduz(turmaDe(i.turma_id))); Object.assign(i, resto, { atualizado_em: agora() }); protege(i); }); return true; }),
+    incluirAluno: (tid, d) => op(() => {
+      exige(conduz(turmaDe(tid))); const pass = String(d.passaporte || '').trim().toUpperCase();
+      if (!/^[0-9A-Z-]{1,12}$/.test(pass)) throw new Error('Passaporte inválido.'); if ((d.nome || '').trim().length < 2) throw new Error('Informe o nome.');
+      if (D.inscricoes.some(i => i.turma_id === tid && i.passaporte === pass)) throw new Error('Este passaporte já está na lista.');
+      const n = { id: uuid(), turma_id: tid, passaporte: pass, nome: d.nome.trim(), patente: d.patente, discord_id: '', confirmado: true, chave: uuid(), presente: true, conteudo_liberado: false, prova_liberada: false, tentativas: 1, origem: 'MANUAL', criado_em: agora(), atualizado_em: agora() };
+      D.inscricoes.push(n); return n;
+    }),
+    inscricoesDe: (tids) => op(() => (eu() ? D.inscricoes.filter(i => tids.includes(i.turma_id)) : [])),
+    materiais: (cid) => op(() => (eu() ? D.materiais.filter(m => !cid || m.curso_id === cid).sort((a, b) => a.ordem - b.ordem) : [])),
+    salvarMaterial: (m) => op(() => { exige(gereCurso(m.curso_id)); if (!(m.titulo || '').trim()) throw new Error('Dê um título ao tópico.'); return gravarItem('materiais', 'MATERIAL', { ativo: true, ...m }); }),
+    excluirMaterial: (id) => op(() => { const m = D.materiais.find(x => x.id === id); exige(gereCurso(m.curso_id)); D.materiais = D.materiais.filter(x => x.id !== id); versao('MATERIAL', m.curso_id, m, null); return true; }),
+    questoes: (cid) => op(() => (eu() ? D.questoes.filter(q => !cid || q.curso_id === cid).sort((a, b) => a.ordem - b.ordem) : [])),
+    salvarQuestao: (q) => op(() => { exige(gereCurso(q.curso_id)); if ((q.pergunta || '').trim().length < 3) throw new Error('Escreva a pergunta.'); if (!q.opcoes || q.opcoes.length !== 4 || q.opcoes.some(o => !String(o).trim())) throw new Error('Preencha as 4 alternativas.'); return gravarItem('questoes', 'QUESTAO', { ativa: true, ...q }); }),
+    excluirQuestao: (id) => op(() => { const q = D.questoes.find(x => x.id === id); exige(gereCurso(q.curso_id)); D.questoes = D.questoes.filter(x => x.id !== id); versao('QUESTAO', q.curso_id, q, null); return true; }),
+    criterios: (cid) => op(() => (eu() ? D.criterios.filter(c => !cid || c.curso_id === cid).sort((a, b) => a.ordem - b.ordem) : [])),
+    salvarCriterio: (c) => op(() => { exige(gereCurso(c.curso_id)); if (!(c.nome || '').trim()) throw new Error('Dê um nome ao critério.'); return gravarItem('criterios', 'CRITERIO', { ativo: true, ...c }); }),
+    excluirCriterio: (id) => op(() => { const c = D.criterios.find(x => x.id === id); exige(gereCurso(c.curso_id)); D.criterios = D.criterios.filter(x => x.id !== id); D.avaliacoes = D.avaliacoes.filter(a => a.criterio_id !== id); versao('CRITERIO', c.curso_id, c, null); return true; }),
+    enviarImagem: (cid, blob) => { carregar(); if (!gereCurso(cid)) return falha('Você não tem permissão para fazer isso.');
+      return reduzirImagem(blob, 1000, 0.8).then(b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Não foi possível ler a imagem.')); r.readAsDataURL(b); }))
+        .then(dataUrl => { carregar(); D.imagens = D.imagens || {}; const id = uuid().slice(0, 13); D.imagens[id] = dataUrl; gravar(); return 'demo-img:' + id; }); },
+    versoes: (cid) => op(() => { exige(gereCurso(cid)); return (D.versoes || []).filter(v => v.curso_id === cid).sort((a, b) => b.id - a.id).slice(0, 300); }),
+    duplicarCurso: (id, area, nome, sigla) => op(() => {
+      const o = D.cursos.find(x => x.id === id); const nm = String(nome || '').trim();
+      if (!gere(area)) throw new Error('Você só pode criar cursos nas áreas que supervisiona.');
+      if (nm.length < 2) throw new Error('Dê um nome ao novo curso.');
+      if (D.cursos.some(x => x.area_id === area && x.nome.toLowerCase() === nm.toLowerCase())) throw new Error('Já existe um curso com esse nome nesta área.');
+      const n = { ...copia(o), id: uuid(), area_id: area, nome: nm, sigla: (sigla || '').trim() || o.sigla, ativo: true }; D.cursos.push(n);
+      ['materiais', 'questoes', 'criterios'].forEach(l => D[l].filter(x => x.curso_id === id).forEach(x => D[l].push({ ...copia(x), id: uuid(), curso_id: n.id })));
+      return n.id;
+    }),
+    provas: (tids) => op(() => D.provas.filter(p => tids.includes(p.turma_id) && conduz(turmaDe(p.turma_id)))),
+    avaliacoes: (tids) => op(() => D.avaliacoes.filter(a => tids.includes(a.turma_id) && conduz(turmaDe(a.turma_id)))),
+    salvarAvaliacao: (a) => op(() => {
+      exige(conduz(turmaDe(a.turma_id)));
+      const atual = D.avaliacoes.find(x => x.inscricao_id === a.inscricao_id && x.criterio_id === a.criterio_id && x.tentativa === a.tentativa);
+      if (atual) { Object.assign(atual, a, { avaliador_id: D.eu, criado_em: agora() }); return atual; }
+      const n = { id: uuid(), ...a, avaliador_id: D.eu, criado_em: agora() }; D.avaliacoes.push(n); return n;
+    }),
+    excluirAvaliacao: (id) => op(() => { const a = D.avaliacoes.find(x => x.id === id); exige(conduz(turmaDe(a.turma_id))); D.avaliacoes = D.avaliacoes.filter(x => x.id !== id); return true; }),
+    excluirProva: (id) => op(() => { const p = D.provas.find(x => x.id === id); exige(gere(areaCurso(p.curso_id))); D.provas = D.provas.filter(x => x.id !== id); return true; }),
+    aulaAluno: (token, chave) => op(() => {
+      const [t, i] = alunoDaAula(token, chave); const c = D.cursos.find(x => x.id === t.curso_id);
+      const pv = D.provas.filter(p => p.inscricao_id === i.id).sort((a, b) => a.tentativa - b.tentativa); const ult = pv[pv.length - 1];
+      return { turma: pub(t), aluno: { nome: i.nome, patente: i.patente, passaporte: i.passaporte, confirmado: i.confirmado, presente: i.presente, conteudo_liberado: i.conteudo_liberado && i.presente, prova_liberada: i.prova_liberada && i.presente && pv.length < i.tentativas && t.status !== 'CANCELADA', tentativas: i.tentativas, feitas: pv.length },
+        ultima: ult ? { tentativa: ult.tentativa, enviado_em: ult.enviado_em, situacao: c.mostrar_nota ? ult.situacao : null, nota: c.mostrar_nota ? ult.nota : null, acertos: c.mostrar_nota ? ult.acertos : null, total: ult.total } : null,
+        material: i.conteudo_liberado && i.presente ? D.materiais.filter(m => m.curso_id === c.id && m.ativo).sort((a, b) => a.ordem - b.ordem).map(m => ({ titulo: m.titulo, conteudo: m.conteudo })) : null };
+    }),
+    provaAluno: (token, chave) => op(() => {
+      const [t, i] = alunoDaAula(token, chave); const feitas = D.provas.filter(p => p.inscricao_id === i.id).length;
+      if (!(i.presente && i.prova_liberada) || t.status === 'CANCELADA') throw new Error('A avaliação ainda não foi liberada pelo instrutor.');
+      if (feitas >= i.tentativas) throw new Error('Você já enviou esta avaliação.');
+      const o = ordemProva(i.chave, t.curso_id, feitas + 1); if (!o.length) throw new Error('Este curso ainda não tem questões cadastradas. Avise o instrutor.');
+      return o.map((x, k) => ({ n: k + 1, topico: x.q.topico, pergunta: x.q.pergunta, opcoes: x.perm.map(j => x.q.opcoes[j]) }));
+    }),
+    enviarProva(token, chave, respostas) {
+      return op(() => {
+        const [t, i] = alunoDaAula(token, chave); const c = D.cursos.find(x => x.id === t.curso_id); const feitas = D.provas.filter(p => p.inscricao_id === i.id).length;
+        if (!(i.presente && i.prova_liberada) || t.status === 'CANCELADA') throw new Error('A avaliação não está liberada.');
+        if (feitas >= i.tentativas) throw new Error('Você já enviou esta avaliação.');
+        const tent = feitas + 1; let acertos = 0;
+        const det = ordemProva(i.chave, t.curso_id, tent).map((x, k) => { const r = respostas[k]; const marc = (typeof r === 'number' && r >= 0 && r <= 3) ? x.perm[r] : null; const okq = marc === x.q.correta; if (okq) acertos++; return { n: k + 1, questao_id: x.q.id, topico: x.q.topico, pergunta: x.q.pergunta, marcada: marc === null ? '(em branco)' : x.q.opcoes[marc], correta: x.q.opcoes[x.q.correta], ok: okq }; });
+        const nota = Math.round((acertos / det.length) * 100) / 10;
+        D.provas.push({ id: uuid(), inscricao_id: i.id, turma_id: t.id, curso_id: c.id, tentativa: tent, enviado_em: agora(), acertos, total: det.length, nota, situacao: nota >= c.nota_minima ? 'APROVADO' : 'REPROVADO', detalhe: det });
+        i.prova_liberada = false; i.atualizado_em = agora(); return true;
+      }).then(() => this.aulaAluno(token, chave));
+    },
+    roEntrar: (d) => op(() => {
+      const pass = String(d.passaporte || '').trim().toUpperCase();
+      if (!/^[0-9A-Z-]{1,12}$/.test(pass)) throw new Error('Passaporte inválido: use só números e letras.'); if ((d.nome || '').trim().length < 2) throw new Error('Informe seu nome no jogo.'); if ((d.patente || '').length < 2) throw new Error('Selecione sua patente.');
+      let u = D.ro_usuarios.find(x => x.passaporte === pass);
+      if (u && u.status === 'BLOQUEADO') throw new Error('Seu acesso ao Gerador de R.O. está bloqueado. Fale com a Coordenação.');
+      if (u && !u.reentrada_liberada) throw new Error('Este passaporte já tem cadastro no gerador. Use o aparelho em que você se cadastrou, ou peça à Coordenação para liberar um novo aparelho.');
+      if (u) Object.assign(u, { nome: d.nome.trim(), patente: d.patente, reentrada_liberada: false }); else { u = { id: uuid(), chave: uuid(), passaporte: pass, nome: d.nome.trim(), patente: d.patente, status: 'ATIVO', criado_em: agora(), ultimo_acesso: null, acessos: 0, copias: 0, reentrada_liberada: false }; D.ro_usuarios.push(u); }
+      return { chave: u.chave, nome: u.nome, patente: u.patente, passaporte: u.passaporte };
+    }),
+    roAcesso: (chave) => op(() => {
+      const u = D.ro_usuarios.find(x => x.chave === chave); if (!u) throw new Error('Cadastro não encontrado. Faça o pré-cadastro de novo.');
+      if (u.status === 'BLOQUEADO') throw new Error('Seu acesso ao Gerador de R.O. está bloqueado. Fale com a Coordenação.');
+      u.ultimo_acesso = agora(); u.acessos++; D.ro_usos.push({ id: D.ro_usos.length + 1, usuario_id: u.id, quando: agora(), tipo: 'ACESSO', detalhe: '' });
+      return { nome: u.nome, patente: u.patente, passaporte: u.passaporte };
+    }),
+    roUso: (chave, tipo, detalhe) => op(() => {
+      const u = D.ro_usuarios.find(x => x.chave === chave && x.status === 'ATIVO'); if (!u || !['RELATORIO', 'MENSAGEM'].includes(tipo)) return false;
+      const ult = D.ro_usos.filter(x => x.usuario_id === u.id && x.tipo !== 'ACESSO').pop(); if (ult && Date.now() - new Date(ult.quando).getTime() < 5000) return false;
+      D.ro_usos.push({ id: D.ro_usos.length + 1, usuario_id: u.id, quando: agora(), tipo, detalhe: String(detalhe || '').slice(0, 120) }); u.copias++; u.ultimo_acesso = agora(); return true;
+    }),
+    roUsuarios: () => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usuarios.map(({ chave, ...u }) => u).sort((a, b) => String(b.ultimo_acesso || '').localeCompare(String(a.ultimo_acesso || ''))); }),
+    roUsos: (de) => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usos.filter(x => x.quando >= de).sort((a, b) => b.quando.localeCompare(a.quando)); }),
+    roStatus: (id, status) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.status = status; const { chave, ...r } = u; return r; }),
+    roLiberar: (id) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.reentrada_liberada = true; const { chave, ...r } = u; return r; }),
     excluirInscricao: (id) => op(() => { const i = D.inscricoes.find(x => x.id === id); const t = D.turmas.find(x => x.id === i.turma_id); exige(gere(areaCurso(t.curso_id)) || t.instrutor_id === D.eu); D.inscricoes = D.inscricoes.filter(x => x.id !== id); return true; }),
     assinar(tid, cb) {
-      let ultimo = JSON.stringify(D.inscricoes.filter(i => i.turma_id === tid));
-      const checa = () => { carregar(); const s = JSON.stringify(D.inscricoes.filter(i => i.turma_id === tid)); if (s !== ultimo) { ultimo = s; cb(); } };
+      const foto = () => JSON.stringify([D.inscricoes.filter(i => i.turma_id === tid), D.provas.filter(p => p.turma_id === tid).length, D.avaliacoes.filter(a => a.turma_id === tid)]);
+      let ultimo = foto();
+      const checa = () => { carregar(); const s = foto(); if (s !== ultimo) { ultimo = s; cb(); } };
       const iv = setInterval(checa, 2000); window.addEventListener('storage', checa);
       return () => { clearInterval(iv); window.removeEventListener('storage', checa); };
     },
@@ -243,11 +489,7 @@ function demoDB() {
       if (tipo === 'ANUNCIO') { t.anuncio = conteudo; t.anunciado_em = agora(); }
       D.postagens.push({ turma: tid, tipo, conteudo, em: agora() }); return { ok: true };
     }),
-    turmaPublica: (token) => op(() => {
-      const t = D.turmas.find(x => x.token === token); if (!t) return null;
-      const c = D.cursos.find(x => x.id === t.curso_id), a = D.areas.find(x => x.id === c.area_id), p = D.perfis.find(x => x.id === t.instrutor_id);
-      return { curso: c.nome, area: a.nome, descricao: c.descricao, inicio: t.inicio, fim: t.fim, local: t.local, vagas: t.vagas, status: t.status, instrutor: (p.patente + ' ' + p.nome).trim(), confirmados: D.inscricoes.filter(i => i.turma_id === t.id && i.confirmado).length };
-    }),
+    turmaPublica: (token) => op(() => { const t = D.turmas.find(x => x.token === token); return t ? pub(t) : null; }),
     inscrever(token, d) {
       carregar();
       const t = D.turmas.find(x => x.token === token);
@@ -261,18 +503,22 @@ function demoDB() {
         if ((d.patente || '').trim().length < 2) throw new Error('Selecione sua patente.');
         if (dc && !/^[0-9]{17,20}$/.test(dc)) throw new Error('ID do Discord inválido: são 17 a 20 números.');
         const ja = D.inscricoes.find(i => i.turma_id === t.id && i.passaporte === pass);
+        if (ja && ja.chave !== d.chave) throw new Error('Este passaporte já está inscrito nesta turma. Para alterar ou desistir, use o aparelho em que você se inscreveu ou fale com o instrutor.');
         if (d.confirmado && !(ja && ja.confirmado) && D.inscricoes.filter(i => i.turma_id === t.id && i.confirmado).length >= t.vagas) throw new Error('As vagas desta turma estão esgotadas.');
+        let nova = null;
         if (ja) Object.assign(ja, { nome: d.nome.trim(), patente: d.patente, discord_id: dc || ja.discord_id, confirmado: !!d.confirmado, atualizado_em: agora() });
-        else D.inscricoes.push({ id: uuid(), turma_id: t.id, passaporte: pass, nome: d.nome.trim(), patente: d.patente, discord_id: dc, confirmado: !!d.confirmado, criado_em: agora(), atualizado_em: agora() });
+        else { nova = uuid(); D.inscricoes.push({ id: uuid(), turma_id: t.id, passaporte: pass, nome: d.nome.trim(), patente: d.patente, discord_id: dc, confirmado: !!d.confirmado, chave: nova, presente: false, conteudo_liberado: false, prova_liberada: false, tentativas: 1, origem: 'LINK', criado_em: agora(), atualizado_em: agora() }); }
         gravar();
+        return espera({ ...pub(t), chave: nova });
       } catch (e) { return falha(e.message); }
-      return this.turmaPublica(token);
     },
     // só na demonstração
     perfisDemo: () => { carregar(); return D.perfis; },
     postagensDemo: () => { carregar(); return D.postagens.slice(-5).reverse(); },
     restaurarDemo: () => { D = semente(); gravar(); },
     tokenExemplo: () => { carregar(); const t = D.turmas.find(x => x.status === 'AGENDADA' && x.inicio > agora()); return t && t.token; },
+    alunoExemplo: () => { carregar(); const t = D.turmas.find(x => x.status === 'EM_ANDAMENTO'); const i = t && D.inscricoes.find(x => x.turma_id === t.id && x.prova_liberada); return i ? { token: t.token, chave: i.chave } : null; },
+    roChaveExemplo: () => { carregar(); return (D.ro_usuarios.find(u => u.status === 'ATIVO') || {}).chave; },
   };
 }
 

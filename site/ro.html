@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="author" content="Marreta | @J2Sgames">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" href="img/brasao-96.png">
+<script src="config.js"></script>
+<title>Gerador de R.O. – by Marreta | @J2Sgames</title>
+<style>
+  :root{--bg:#0f1318;--card:#171d25;--line:#273141;--txt:#e6ebf2;--mut:#8b97a8;--acc:#2f7cf6;--ok:#22a06b;--warn:#d9822b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 "Segoe UI",system-ui,sans-serif}
+  header{display:flex;gap:12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:#121820;position:sticky;top:0;z-index:5;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0 8px 0 0}
+  .grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;padding:14px}
+  @media (max-width:980px){.grid{grid-template-columns:1fr}}
+  fieldset{border:1px solid var(--line);border-radius:10px;background:var(--card);margin:0 0 12px;padding:10px 12px}
+  legend{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding:0 6px}
+  [hidden]{display:none!important}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0}
+  .row>*{flex:1 1 120px}
+  .row>.fit{flex:0 0 auto}
+  input[type=text],input[type=date],input[type=time],textarea,select{width:100%;background:#0e141b;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 8px;font:inherit}
+  textarea{resize:vertical}
+  input:focus,textarea:focus{outline:none;border-color:var(--acc)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+  .chip input{display:none}
+  .chip span{display:inline-block;padding:5px 11px;border:1px solid var(--line);border-radius:999px;cursor:pointer;user-select:none;background:#0e141b}
+  .chip input:checked+span{background:var(--acc);border-color:var(--acc);color:#fff}
+  .chip span:hover{border-color:var(--acc)}
+  .sub{margin-left:14px;padding-left:10px;border-left:2px solid var(--line)}
+  button{background:#223044;color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:6px 12px;font:inherit;cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  button.okb{background:var(--ok);border-color:var(--ok)}
+  button.sm{padding:3px 8px;font-size:12px}
+  .item{display:grid;grid-template-columns:26px 170px 1fr;align-items:center;gap:6px;margin:3px 0}
+  .item input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+  .mut{color:var(--mut);font-size:12px}
+  .out{position:sticky;top:64px;align-self:start}
+  #out{min-height:520px;height:calc(100vh - 170px);font:13px/1.45 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap}
+  .dynrow{display:flex;gap:6px;margin:4px 0;align-items:center}
+  .dynrow input[type=text]{flex:1}
+  .dynrow label{white-space:nowrap;font-size:12px;color:var(--mut)}
+  dialog{background:var(--card);color:var(--txt);border:1px solid var(--line);border-radius:12px;width:min(820px,95vw);max-height:90vh}
+  dialog::backdrop{background:#000a}
+  dialog label.t{display:block;color:var(--mut);font-size:12px;margin:10px 0 3px}
+  #toast{position:fixed;right:18px;bottom:18px;background:var(--ok);color:#fff;padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none}
+  #toast.on{opacity:1}
+  .cpGrid{display:flex;flex-wrap:wrap;gap:5px;max-height:190px;overflow-y:auto;margin:6px 0;padding:2px}
+  .cpb{padding:4px 9px;font-size:12.5px;border-radius:7px;background:#0e141b;text-align:left}
+  .cpb small{color:var(--mut);margin-left:4px}
+  .cpb.on{border-color:var(--ok);background:#13301f}
+  .selrow{display:grid;grid-template-columns:1fr 24px 28px 24px 150px 26px;gap:5px;align-items:center;padding:3px 6px;border-radius:6px;background:#0e141b;margin:3px 0}
+  .selrow button{padding:0;height:22px}
+  .selrow b{text-align:center}
+  #cpTot{margin:6px 0;padding:6px 10px;border-radius:7px;background:#13233a;border:1px solid #24406a;font-weight:600}
+  #cpTot:empty{display:none}
+  .grp{color:var(--mut);font-size:11.5px;margin:8px 0 2px;font-weight:600}
+  .info{margin:8px 0;padding:7px 10px;border-left:3px solid var(--warn);background:#2a2113;border-radius:6px;font-size:12.5px}
+  .prev{display:flex;gap:8px;align-items:center;margin-top:8px;padding:8px 10px;background:#0e141b;border:1px dashed var(--line);border-radius:7px}
+  .prev code{flex:1;font:13px Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+  kbd{background:#0e141b;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="img/brasao-96.png" alt="" width="26" height="26" style="vertical-align:-7px;margin-right:6px">Gerador de R.O. <span class="mut" style="font-weight:400;font-size:12px">desenvolvido por <b>Marreta | @J2Sgames</b></span></h1>
+  <span class="mut">Modelo:</span>
+  <div class="chips" id="modeloBox">
+    <label class="chip"><input type="radio" name="modelo" value="bpm"><span>1º BPM Complexo</span></label>
+    <label class="chip"><input type="radio" name="modelo" value="bpe"><span>BPE</span></label>
+    <label class="chip"><input type="radio" name="modelo" value="pm"><span>📻 PM</span></label>
+  </div>
+  <div style="flex:1"></div>
+  <button id="btnNovo" title="Alt+N">🆕 Nova ocorrência</button>
+  <button id="btnCfg">⚙️ Configurações</button>
+</header>
+
+<div class="grid">
+<div>
+  <fieldset>
+    <legend>Unidade</legend>
+    <div class="chips" id="unidBox"></div>
+    <div class="mut">Sua escolha fica salva para cada modelo (Complexo, BPE e PM).</div>
+  </fieldset>
+<form id="f" autocomplete="off" onsubmit="return false">
+
+  <fieldset>
+    <legend>Ocorrência (QRU)</legend>
+    <div id="occBox"></div>
+    <div id="occInfo" class="info" hidden></div>
+    <div class="row" id="occOutra" hidden>
+      <input type="text" id="occCod" placeholder="Código (ex: 10-99)" class="fit" style="width:140px">
+      <input type="text" id="occNome" placeholder="Nome da ocorrência">
+    </div>
+    <div class="row">
+      <div><span class="mut">Data</span><input type="date" id="data"></div>
+      <div><span class="mut">Horário da QRU ("Recebido às")</span><input type="time" id="hora"></div>
+      <button type="button" class="fit" id="btnAgora" style="margin-top:16px">🕒 Agora</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Local</legend>
+    <div class="mut">Início</div>
+    <div class="chips" id="iniReg"></div>
+    <div class="chips sub" id="iniSub" hidden></div>
+    <input type="text" id="iniDet" placeholder="Rua / detalhe da notificação (opcional) – ex: Sustancia Road, Vitullo Ave x Kemeny St">
+    <div class="row" style="margin-top:8px">
+      <label class="fit"><input type="checkbox" id="mesmoLocal" checked> Fim no mesmo local do início</label>
+    </div>
+    <div id="fimBox" hidden>
+      <div class="mut">Fim</div>
+      <div class="chips" id="fimReg"></div>
+      <div class="chips sub" id="fimSub" hidden></div>
+      <input type="text" id="fimDet" placeholder="Detalhe do local de término (opcional)">
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Suspeito(s) / Grupo</legend>
+    <div id="suspBox"></div>
+    <button type="button" class="sm" id="addSusp">+ suspeito</button>
+    <div class="row"><input type="text" id="grupo" placeholder="Grupo / facção (ou deixe vazio = Não identificado)"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Veículo(s) envolvido(s)</legend>
+    <div id="veicBox"></div>
+    <button type="button" class="sm" id="addVeic">+ veículo</button>
+  </fieldset>
+
+  <fieldset>
+    <legend>Itens apreendidos</legend>
+    <div id="itensBox"></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Crimes / Multas (Código Penal) · Fiança · Alvará</legend>
+    <div id="cpSel"></div>
+    <div id="cpTot"></div>
+    <div id="cpSugBox" hidden><span class="mut">💡 Sugeridos pelas suas seleções (clique para adicionar):</span><div class="chips" id="cpSug"></div></div>
+    <input type="text" id="cpBusca" placeholder="🔎 Pesquisar crime no Código Penal... (Enter adiciona o 1º resultado)">
+    <div id="cpGrid" class="cpGrid"></div>
+    <input type="text" id="crimes" placeholder="Outros crimes/multas fora do código (texto livre, opcional)" style="margin-top:6px">
+    <div class="row" style="margin-top:8px">
+      <span class="fit mut" style="width:60px">Fiança</span>
+      <div class="chips fit">
+        <label class="chip"><input type="radio" name="fianca" value="nao" checked><span>Não</span></label>
+        <label class="chip"><input type="radio" name="fianca" value="sim"><span>Sim</span></label>
+      </div>
+      <input type="text" id="fiancaVal" placeholder="Valor (ex: $25.000)">
+    </div>
+    <div class="row">
+      <span class="fit mut" style="width:60px">Alvará</span>
+      <div class="chips fit">
+        <label class="chip"><input type="radio" name="alvara" value="nao" checked><span>Não</span></label>
+        <label class="chip"><input type="radio" name="alvara" value="sim"><span>Sim</span></label>
+      </div>
+      <input type="text" id="alvaraDet" placeholder="Detalhe (ex: soltura pelo juiz X)">
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Policiais envolvidos</legend>
+    <div class="mut">Você: <b id="meuNome"></b> <span id="semNome" hidden style="color:var(--warn)">(defina seu nome em ⚙️ Configurações)</span></div>
+    <div class="chips" id="parcBox"></div>
+    <input type="text" id="outrosPol" placeholder="Outros policiais (separe por vírgula)">
+  </fieldset>
+
+  <fieldset>
+    <legend>Relato / Descrição</legend>
+    <div class="mut">Como começou</div>
+    <div class="chips">
+      <label class="chip"><input type="radio" name="origem" value="denuncia" checked><span>📻 QRU / Chamado</span></label>
+      <label class="chip"><input type="radio" name="origem" value="alarme"><span>🚨 Alarme</span></label>
+      <label class="chip"><input type="radio" name="origem" value="qrt"><span>🆘 QRT (oficial ferido / reforço)</span></label>
+      <label class="chip"><input type="radio" name="origem" value="patrulha"><span>🚓 Patrulhamento (flagrante)</span></label>
+      <label class="chip"><input type="radio" name="origem" value="abordagem"><span>✋ Abordagem de rotina</span></label>
+      <label class="chip"><input type="radio" name="origem" value="apoio"><span>🤝 Apoio a outra unidade</span></label>
+    </div>
+    <div class="mut">O que aconteceu</div>
+    <div class="chips">
+      <label class="chip"><input type="checkbox" name="ev" value="negociacao"><span>🗣️ Negociação</span></label>
+      <label class="chip"><input type="checkbox" name="ev" value="refem"><span>👥 Com refém</span></label>
+      <label class="chip"><input type="checkbox" name="ev" value="fugaVeic"><span>🚗 Fuga em veículo</span></label>
+      <label class="chip"><input type="checkbox" name="ev" value="fugaPe"><span>🏃 Fuga a pé</span></label>
+      <label class="chip"><input type="checkbox" name="ev" value="tiros"><span>🔫 Troca de tiros</span></label>
+      <label class="chip"><input type="checkbox" name="ev" value="rendeu"><span>🙌 Rendeu-se</span></label>
+      <label class="chip"><input type="checkbox" name="ev" value="resistiu"><span>💪 Resistiu à prisão</span></label>
+      <label class="chip"><input type="checkbox" name="ev" value="ferido"><span>🏥 Ferido → hospital</span></label>
+    </div>
+    <div class="mut">Modo do texto</div>
+    <div class="chips">
+      <label class="chip"><input type="radio" name="relModo" value="auto" checked><span>🤖 Automático</span></label>
+      <label class="chip"><input type="radio" name="relModo" value="editar"><span>✏️ Editar o automático</span></label>
+      <label class="chip"><input type="radio" name="relModo" value="manual"><span>📝 Escrever manualmente</span></label>
+    </div>
+    <textarea id="relato" rows="7"></textarea>
+    <div class="row"><button type="button" class="sm fit" id="btnRegen">↻ Recarregar texto automático</button>
+      <span class="mut" id="modoHint"></span></div>
+    <div class="mut" style="margin-top:8px">Observações</div>
+    <textarea id="obs" rows="2" placeholder="Observações adicionais (opcional)"></textarea>
+  </fieldset>
+</form>
+
+<form id="pmF" hidden autocomplete="off" onsubmit="return false">
+  <fieldset>
+    <legend>Mensagem PM</legend>
+    <div class="mut">Cidade / padrão de código</div>
+    <div class="chips">
+      <label class="chip"><input type="radio" name="pmReg" value="cpx" checked><span>🏙️ Complexo (código Q)</span></label>
+      <label class="chip"><input type="radio" name="pmReg" value="bah"><span>🏝️ Bahamas (código 10)</span></label>
+    </div>
+    <div class="mut" style="margin-top:6px">Mensagem</div>
+    <div class="chips">
+      <label class="chip"><input type="radio" name="pmTipo" value="qru" checked><span>🚓 QRU (acompanhamento)</span></label>
+      <label class="chip"><input type="radio" name="pmTipo" value="ent"><span id="lblEnt">🟢 Entrando em serviço</span></label>
+      <label class="chip"><input type="radio" name="pmTipo" value="sai"><span id="lblSai">🔴 Saindo de serviço</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>QRU — Modelo | Cor | Placa | QRU | Status | Rádio</legend>
+    <div class="row">
+      <input type="text" id="pmMod" placeholder="Modelo (ex: Ruffian, Passeio)">
+      <input type="text" id="pmCor" placeholder="Cor (ex: Preto)">
+      <input type="text" id="pmPlaca" placeholder="Placa (ex: 86XEP153)">
+    </div>
+    <div class="mut">QRU (pode marcar várias)</div>
+    <div class="chips">
+      <label class="chip"><input type="checkbox" name="pmQru" value="Mascarado"><span>Mascarado</span></label>
+      <label class="chip"><input type="checkbox" name="pmQru" value="Tráfico"><span>Tráfico</span></label>
+      <label class="chip"><input type="checkbox" name="pmQru" value="Resgate"><span>Resgate</span></label>
+      <label class="chip"><input type="checkbox" name="pmQru" value="Fuga"><span>Fuga</span></label>
+      <label class="chip"><input type="checkbox" name="pmQru" value="Roubo"><span>Roubo</span></label>
+      <label class="chip"><input type="checkbox" name="pmQru" value="Disparos"><span>Disparos</span></label>
+      <label class="chip"><input type="checkbox" name="pmQru" value="Porte de arma"><span>Porte de arma</span></label>
+      <label class="chip"><input type="checkbox" name="pmQru" value="Procurado"><span>Procurado</span></label>
+      <label class="chip"><input type="checkbox" name="pmQru" value="Veículo roubado"><span>Veículo roubado</span></label>
+    </div>
+    <input type="text" id="pmQruTxt" placeholder="Outra QRU (texto livre, opcional)">
+    <div class="row" style="margin-top:6px">
+      <span class="mut fit">Status</span>
+      <div class="chips fit">
+        <label class="chip"><input type="radio" name="pmStatus" value="ATIVO" checked><span>ATIVO</span></label>
+        <label class="chip"><input type="radio" name="pmStatus" value=""><span>Não informar</span></label>
+      </div>
+      <span class="mut fit">Rádio</span>
+      <input type="text" id="pmRadio" placeholder="ex: 911" style="max-width:120px">
+    </div>
+    <div class="prev"><code id="pmPrevQru"></code><button type="button" class="sm" data-copy="qru">📋 Copiar</button></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Entrada e saída de serviço</legend>
+    <div class="mut">🟢 Entrando</div>
+    <div class="prev"><code id="pmPrevEnt"></code><button type="button" class="sm" data-copy="ent">📋 Copiar</button></div>
+    <div class="mut">🔴 Saindo</div>
+    <div class="prev"><code id="pmPrevSai"></code><button type="button" class="sm" data-copy="sai">📋 Copiar</button></div>
+    <div class="mut">Usa seu nome (⚙️ Configurações, sem o ID) e a unidade selecionada acima. Complexo: QRV / QTX — Bahamas: 10-08 / 10-07.</div>
+  </fieldset>
+</form>
+</div>
+
+<section class="out">
+  <div class="row" style="margin-bottom:8px">
+    <button class="pri okb fit" id="btnCopy" title="Ctrl+Enter">📋 Copiar relatório</button>
+    <span class="mut"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> copia · <kbd>Alt</kbd>+<kbd>N</kbd> nova ocorrência</span>
+    <span class="fit" id="cnt"></span>
+  </div>
+  <div class="row" style="margin-bottom:8px" id="sepRow">
+    <span class="mut fit">Espaço entre blocos (tablet):</span>
+    <div class="chips fit">
+      <label class="chip"><input type="radio" name="sep" value="invisivel"><span>Linha invisível</span></label>
+      <label class="chip"><input type="radio" name="sep" value="linha"><span>Separador ───</span></label>
+      <label class="chip"><input type="radio" name="sep" value="nenhum"><span>Sem espaço</span></label>
+      <label class="chip"><input type="radio" name="sep" value="vazio"><span>Linha em branco</span></label>
+    </div>
+    <label class="chip fit"><input type="checkbox" id="compacto"><span>✂️ Compacto</span></label>
+  </div>
+  <textarea id="out" spellcheck="false"></textarea>
+</section>
+</div>
+
+<dialog id="dlg">
+  <h3 style="margin-top:0">⚙️ Configurações (salvas neste PC)</h3>
+  <label class="t">Seu nome / identificação (entra sempre como policial e na assinatura)</label>
+  <input type="text" id="cNome" placeholder="Ex: Sd. J. Silveira | 1234">
+  <label class="t">Parceiros frequentes (um por linha – viram botões rápidos)</label>
+  <textarea id="cParc" rows="4"></textarea>
+  <label class="t">Ocorrências — uma por linha: <code>código | nome | crimes | como aparece no relato | região[: sub] | local | regras</code><br>
+    Crimes com variação: <code>sem refém ~ com refém ~ com refém e fuga</code> (troca sozinho ao marcar "Com refém"/fuga). Região vazia = ocorrência geral.<br>
+    Ex.: <code>10-50 | Sequestro | Sequestro; Cárcere privado | sequestro de um cidadão</code> → "recebeu uma denúncia de sequestro de um cidadão em..."</label>
+  <textarea id="cOcc" rows="7" style="font:12px Consolas,monospace"></textarea>
+  <label class="t">Unidades do 1º BPM Complexo (separadas por vírgula)</label>
+  <input type="text" id="cUnidBpm">
+  <label class="t">Unidades do BPE (separadas por vírgula)</label>
+  <input type="text" id="cUnidBpe">
+  <label class="t">Emotes do Discord das unidades (R.O. e aba PM) — um por linha: <code>UNIDADE = emote</code>. Para pegar o código, digite <code>\:nome_do_emote:</code> no Discord, envie e copie o resultado (ex: <code>GTM = &lt;:gtm:123456789&gt;</code>)</label>
+  <textarea id="cEmo" rows="4" style="font:12px Consolas,monospace" placeholder="GTM = <:gtm:123456789012345678>"></textarea>
+  <label class="t">Código Penal — um crime por linha: <code>nome | pena | multa</code> (multa só números, ex: 12500)</label>
+  <textarea id="cCP" rows="8" style="font:12px Consolas,monospace"></textarea>
+  <label class="t">Unidade da pena (aparece no total)</label>
+  <input type="text" id="cPenaUnid" placeholder="meses">
+  <label class="t">Regiões — uma por linha: <code>Região: sub1, sub2, ...</code> (sem subdivisões = só o nome)</label>
+  <textarea id="cReg" rows="3" style="font:12px Consolas,monospace"></textarea>
+  <div class="row" style="margin-top:14px">
+    <button class="fit" id="cRestaurar" type="button">Restaurar padrões</button>
+    <div></div>
+    <button class="fit" id="cCancel" type="button">Cancelar</button>
+    <button class="pri fit" id="cSave" type="button">Salvar</button>
+  </div>
+</dialog>
+<footer class="mut" style="text-align:center;padding:6px 0 14px">Gerador de R.O. · Desenvolvido por <b>Marreta | @J2Sgames</b> · Discord: <b>@J2Sgames</b> · <a href="https://kick.com/j2sgames" target="_blank" rel="noopener" style="color:inherit">Kick</a></footer>
+<div id="toast">Copiado! Cole no tablet com Ctrl+V</div>
+
+<script>
+/* Plataforma BPE: usa o pré-cadastro para preencher "Você" na primeira vez */
+try {
+  const ABR = { 'Recruta': 'Rec.', 'Soldado': 'Sd.', 'Cabo': 'Cb.', '3º Sargento': '3º Sgt.', '2º Sargento': '2º Sgt.', '1º Sargento': '1º Sgt.', 'Subtenente': 'ST', 'Aspirante': 'Asp.', '2º Tenente': '2º Ten.', '1º Tenente': '1º Ten.', 'Capitão': 'Cap.', 'Major': 'Maj.', 'Tenente-Coronel': 'Ten.-Cel.', 'Coronel': 'Cel.' };
+  const u = JSON.parse(localStorage.getItem('bpe_ro') || 'null'), k = 'gerador_ro_cfg_v1', c = JSON.parse(localStorage.getItem(k) || '{}');
+  if (u && u.nome && !c.nome) { c.nome = (ABR[u.patente] || u.patente) + ' ' + u.nome + ' | ' + u.passaporte; localStorage.setItem(k, JSON.stringify(c)); }
+} catch (e) {}
+</script>
+<script>
+const DEF = {
+  nome: '',
+  parceiros: [],
+  modelo: 'bpm',
+  occ: [
+    // código | nome | crimes (a ~ b ~ c = sem refém ~ com refém ~ com refém e fuga) | como aparece no relato | região[: sub] | local | regras da ação (manual)
+    '10-31 | Roubo a Caixa Eletrônico | Roubo a caixa eletrônico | roubo a um caixa eletrônico | | | Complexo: proibido arma de fogo · Resgate permitido — Bahamas: máx. 6 bandidos / 6 policiais, qualquer armamento',
+    '10-34 | Tráfico de Drogas / Venda de Entorpecentes | Tráfico de drogas | tráfico de drogas',
+    ' | Disparos | | disparos de arma de fogo',
+    ' | Roubo à Mão Armada | Roubo | roubo à mão armada',
+    ' | Roubo de Veículo | Roubo | roubo de veículo',
+    ' | Roubo a Porta-malas de Veículo | | roubo a porta-malas de veículo',
+    ' | Roubo à Residência | Roubo; Invasão de Propriedade | roubo à residência',
+    ' | Corrida Ilegal | Corridas Ilegais | corrida ilegal',
+    ' | Oficial Ferido | | ataque a oficial',
+    ' | Invasão a Sistema | | invasão a sistema',
+    ' | Indivíduo Procurado | | indivíduo procurado',
+    ' | Atividade Suspeita | | atividade suspeita',
+    ' | Roubo a Caixa Registradora | | roubo a uma caixa registradora | Complexo | Caixa Registradora | Bandidos: 1 veículo cheio · Policiais: segue procedimento · Somente pistolas (ambos) · Proibido QRR/reforço · Proibido troca de tiros em interior e drive-by · Resgate permitido (sem armamento)',
+    ' | Roubo a Caminhão Cegonha | Roubo à Caminhao Cegonha | roubo a um caminhão cegonha | Complexo | Caminhão Cegonha | Bandidos: 1 carro completo · Policiais: 3 unidades · Proibido armamento · Confronto direto, sem negociação · Sem refém',
+    ' | Roubo à Barbearia | Barbearia | roubo à barbearia | Complexo | Barbearia | Bandidos: 4 (todos dentro) · Policiais: 4 · Arma branca obrigatória, proibido arma de fogo · Negociação obrigatória · Sem refém',
+    ' | Roubo à Loja de Armas | Loja de Armas | roubo à loja de armas (Ammunation) | Complexo | Ammunation | Bandidos: 2 (com estande 0 fora / sem estande 1 fora) · Policiais: 3 · Pistolas (exceto Magnum e AP-Pistol) · Negociação obrigatória · Sem refém',
+    ' | Roubo à Loja de Bebidas | | roubo à loja de bebidas | Complexo | Loja de Bebidas | Bandidos: 3 · Policiais: 4 · Pistolas (exceto Magnum e AP-Pistol) · Negociação obrigatória · Sem refém · Teti-chão',
+    ' | Roubo à Loja de Departamento | Loja de Departamento | roubo à loja de departamento | Complexo | Loja de Departamento | Bandidos: 4 (máx. 2 fora) · Policiais: 5 · Bandidos: 1 veículo ou 2 motos · Pistolas (exceto Glock rajada) · Negociação obrigatória · Refém opcional',
+    ' | Roubo ao Mergulhador | Mergulhador | roubo ao Mergulhador | Complexo | Mergulhador | Bandidos: 6 · Policiais: 8 · Pistolas (exceto Magnum e AP-Pistol) · Confronto direto · Sem refém · Teti-chão',
+    ' | Roubo à Casa da Fazenda | Fazenda | roubo à Casa da Fazenda | Complexo | Casa da Fazenda | Bandidos: 7 · Policiais: 8 · Pistolas (exceto Magnum e AP-Pistol) · Confronto direto · Sem refém · Teti-chão',
+    ' | Roubo em Grapeseed | Graep | roubo em Grapeseed | Complexo | Grapeseed | Bandidos: 6 · Policiais: 7 · Pistolas (exceto Magnum e AP-Pistol) · Confronto direto · Sem refém · Teti-chão',
+    ' | Roubo à Companhia de Gás | Roubo à Companhia de Gás | roubo à Companhia de Gás | Complexo | Companhia de Gás | Bandidos: 6 · Policiais: 8 · Bandidos: máx. 3 veículos · Pistolas · Confronto direto (todos no perímetro antes do embate) · Sem refém · Troca de tiros no chão',
+    ' | Roubo à Life Invader | Lifeinvader | roubo à Life Invader | Complexo | Life Invader | Bandidos: 8 · Policiais: 10 · Pistolas · Confronto direto · Sem refém · Proibido interiores e subir em objetos',
+    ' | Roubo a Cemitério de Aviões (Aeroporto de Sucata) | Roubo ao Cemiterio de Aviões | roubo ao Cemitério de Aviões | Complexo | Aeroporto de Sucata | Bandidos: 6 · Policiais: 8 · 6 pistolas obrigatórias · Confronto direto · Sem refém',
+    ' | Roubo a Carro Forte | | roubo a carro forte | Complexo | Carro Forte | Bandidos: 6 · Policiais: 8 · Mín. SMG + 2 rifles · Confronto direto · Sem refém · Sem atirador (exceto Faculdade) · Locais: Açougue, Faculdade, Grove Street',
+    ' | Roubo à Joalheria | Joalheria | roubo à Joalheria | Complexo | Joalheria | Bandidos: 7 (máx. 3 fora / 4 dentro) · Policiais: 9 · Bandidos: máx. 3 veículos · Mín. submetralhadora · Negociação obrigatória · Refém opcional (máx. 3) · Proibido interior da Prefeitura',
+    ' | Roubo ao Banco Fleeca | Fleeca sem Refém ~ Fleeca com Refém | roubo ao Banco Fleeca | Complexo | Fleeca | Bandidos: 6 a 8 (mín. 3 dentro) · Policiais: 9 · Bandidos: máx. 3 veículos · Mín. SMG + 4 rifles · Negociação obrigatória · Refém opcional (máx. 3) · Locais: Rota 68, Chaves, Praia, Shopping (Praia e Shopping: proibida a fuga)',
+    ' | Roubo ao Banco de Paleto | Banco de Paleto | roubo ao Banco de Paleto | Complexo | Banco de Paleto | Bandidos: 10 · Policiais: 12 · Todos de rifle · Confronto direto (inicia quando a polícia entra no perímetro) · Sem refém · Proibido MTAR · Máx. 6 no galinheiro',
+    ' | Roubo ao Banco Central | Banco Central sem Refém ~ Banco Central com Refém sem Fuga ~ Banco Central com Refém e Fuga | roubo ao Banco Central | Complexo | Banco Central | Bandidos: 10 (fora: 3 em prédios ou 5 no chão) · Policiais: 12 · Rifle obrigatório · Negociação obrigatória · Com refém: máx. 4 reféns e 4 veículos · Sem refém: 3 veículos · Proibido MTAR',
+    ' | Roubo ao Nióbio | Nióbio | roubo ao Nióbio | Complexo | Nióbio | Bandidos: 12 (sem limite fora) · Policiais: 18 · Rifle obrigatório · Sem negociação · Sem refém',
+    ' | Laboratório Humane | | invasão ao Laboratório Humane | Complexo | Laboratório Humane |',
+    ' | Assalto a Cidadão | Roubo | assalto a cidadãos | Complexo | | Bandidos: máx. 6 (sem reforço) · 1 veículo · Somente 00h–04h (in-game) · Só itens ilegais · Assaltantes não podem atirar primeiro',
+    ' | Roubo a Registradora / Caixa (Bahamas) | | roubo a registradora/caixa eletrônico | Bahamas | | Bandidos: 6 · Policiais: 6 · Qualquer armamento',
+    ' | Roubo à Loja de Armas (Bahamas) | Loja de Armas | roubo à loja de armas | Bahamas | Loja de Armas | Bandidos: 2 a 3 · Policiais: 3 · Pistolas (exceto Magnum e AP-Pistol) · Negociação obrigatória · Sem refém',
+    ' | Roubo ao Burger Shot | | roubo ao Burger Shot | Bahamas | Burger Shot | Bandidos: 3 a 5 · Policiais: 5 · Mín. pistola · Negociação obrigatória · Refém opcional',
+    ' | Roubo a Carro Forte – Refinaria | | roubo a carro forte na Refinaria | Bahamas | Refinaria (3ª ilha) | Bandidos: 6 · Policiais: 7 · Mín. SMG · Confronto direto · Sem refém · Proibido atirador',
+    ' | Roubo à Lan House – Jersey | | roubo à Lan House | Bahamas: Jersey | Lan House | Bandidos: 6 a 8 · Policiais: 10 · Mín. SMG · Negociação obrigatória · Refém opcional · Teti-chão obrigatório · Máx. 4 dentro',
+    ' | Roubo à Lan House – Brooklyn | | roubo à Lan House | Bahamas: Brooklyn | Lan House | Bandidos: 6 a 8 · Policiais: 10 · Mín. SMG · Negociação obrigatória · Refém opcional · Teti-chão obrigatório · Máx. 4 dentro',
+    ' | Roubo à Lan House – Manhattan | | roubo à Lan House | Bahamas: Manhattan | Lan House | Bandidos: 6 a 8 · Policiais: 10 · Mín. SMG · Negociação obrigatória · Refém opcional · Teti-chão obrigatório · Máx. 4 dentro',
+    ' | Roubo ao Banco Central (Bahamas) | Banco Central sem Refém ~ Banco Central com Refém sem Fuga ~ Banco Central com Refém e Fuga | roubo ao Banco Central | Bahamas | Banco Central | Bandidos: 10 · Policiais: 14 · Rifle obrigatório · Negociação obrigatória · Refém opcional · Proibido metrô · Máx. 6 no salão / 4 na parte de baixo',
+    ' | Roubo ao Museu | | roubo ao Museu | Bahamas | Museu | Bandidos: 10 · Policiais: 15 · Rifle obrigatório · Confronto direto · Sem refém · Máx. 5 no 2º andar'
+  ].join('\n'),
+  unid: {bpm: 'RP, P2, BOPE, GAM, RECOM, SSI, DPJM, GTM, GAR, Penal', bpe: 'SWAT, ASU'},
+  unidSel: {bpm: '', bpe: ''},
+  reg: 'Complexo\nBahamas: Jersey, Manhattan, Brooklyn, Bohan, Ilha do Pedágio, Ilha do Cemitério',
+  penaUnid: 'meses',
+  sep: 'invisivel',
+  compacto: false,
+  limite: 1200,
+  cp: `Direção perigosa | 0 | 4000
+Estacionar em local proibido | 0 | 2000
+Pousar em local proibido ou sem designação | 0 | 30000
+Manobra imprudente com aeronave | 0 | 50000
+Veículo abandonado | 0 | 1500
+Trafegar na Contra Mão | 0 | 2000
+Dano ao Patrimonio | 0 | 2000
+Veículo Danificado | 0 | 2000
+Bloquear ou Danificar VTR | 30 | 17500
+Ameaça | 75 | 12500
+Roubo | 100 | 12500
+Roubo a VTR | 1000 | 22500
+Associação criminosa | 75 | 10000
+Corridas Ilegais | 20 | 2000
+Denúncia caluniosa | 45 | 6500
+Desacato | 75 | 12500
+Desobediência | 100 | 7500
+Dolares Ilícitos | 50 | 7500
+Estelionato | 75 | 17500
+Falsidade ideológica | 75 | 12500
+Falso testemunho | 10 | 2000
+Furto | 35 | 10000
+Tentativa de Homicídio | 125 | 15000
+Tentativa de Homicídio a Oficial | 175 | 23500
+Homicídio | 200 | 23500
+Homicídio a Oficial | 40 | 2000
+Invasão de Propriedade | 20 | 1000
+Invasão de Propriedade Pública | 1000 | 35000
+Lesão corporal | 75 | 75000
+Multas não pagas | 10 | 0
+Obstrução de justiça | 100 | 12500
+Ocultação facial | 120 | 30000
+Porte/Posse ilegal de armas - Classe 01 | 50 | 10000
+Porte/Posse ilegal de armas - Classe 02 | 100 | 20000
+Produtos ilícitos | 35 | 3500
+Receptação | 75 | 7500
+Roupas policias | 150 | 35000
+Sequestro | 100 | 15000
+Suborno | 100 | 12500
+Terrorismo | 800 | 50000
+Tráfico de Drogas | 60 | 4500
+Tráfico de Municao | 75 | 10000
+Caça Ilegal | 25 | 1500
+Barbearia | 30 | 1500
+Loja de Armas | 40 | 2000
+Loja de Departamento | 65 | 2500
+Banco Central com Refém sem Fuga | 115 | 8000
+Banco Central com Refém e Fuga | 105 | 8000
+Banco Central sem Refém | 95 | 4000
+Banco de Paleto | 95 | 6000
+Nióbio | 95 | 8000
+Joalheria | 75 | 6000
+Exoneração HP | 0 | 250000
+Exoneração Policial | 0 | 500000
+Sequestro a Oficial | 200 | 22500
+Pena Máxima | 600 | 45000
+Mergulhador | 70 | 3000
+Lifeinvader | 75 | 3000
+Roubo à Companhia de Gás | 70 | 3000
+Roubo ao Cemiterio de Aviões | 70 | 3000
+Roubo à Caminhao Cegonha | 65 | 2500
+Fleeca sem Refém | 75 | 5000
+Fleeca com Refém | 85 | 6000
+Troca de Tiros com a Policia (Helicóptero) | 0 | 100000
+Troca de tiros com Civis (Helicóptero) | 0 | 80000
+Pilotar sem carteira de Aviação | 25 | 70000
+Pilotar sem registro de Aeronave (Aeronave desconhecida) | 25 | 40000
+Ignorar chamados na rádio da Aviação | 0 | 15000
+Voar em altitude Irregular | 0 | 50000
+Aeronave danificada | 0 | 15000
+Sobrevoo em Local Proibido | 0 | 20000
+Colisão com aeronave de emergência | 0 | 50000
+Colisão com aeronave Civil | 0 | 40000
+Pouso de Emergência por Falta de Combústivel | 0 | 15000
+Exceder limite de passageiros na aeronave | 0 | 15000
+Pouso em local inapropriado | 0 | 60000
+Fazenda | 70 | 3000
+Graep | 70 | 3000
+Pena Militar Leve | 50 | 10000
+Pena Militar Moderada | 200 | 20000
+Pena Militar Grave | 400 | 50000
+Exoneração Militar | 0 | 100000
+Posse de armamento militar | 500 | 20000
+Infração Pé de Chinelo | 0 | 10000
+Contravenção penal | 20 | 10000
+Infração por Condução Sem Capacete | 0 | 10000
+Roubo a caixa eletrônico | 45 | 3500
+Nordestino | 0 | 5000
+Avançar sinal vermelho | 0 | 1000
+Desrespeitar parada obrigatória | 0 | 1000
+Transpor faixa contínua | 0 | 1500
+Realizar conversão proibida | 0 | 2000
+Mudar de faixa sem sinalização | 0 | 1000
+Transitar na contramão | 0 | 3000
+Transitar em velocidade superior à permitida | 0 | 2000
+Transitar no acostamento | 0 | 1000
+Transitar sobre a calçada | 0 | 2000
+Transitar sobre via férrea | 0 | 2000
+Conduzir veículo em escadarias | 0 | 3000
+Ingressar em pista de aeronaves | 0 | 7000
+Submergir veículo em curso d'água | 0 | 1000
+Utilizar aparelho telefônico durante a condução | 0 | 4000
+Conduzir veículo sob influência | 0 | 5000
+Desobedecer à ordem legal de parada | 0 | 8000
+Obstruir deliberadamente a via | 0 | 5000
+Conduzir veículo sem CNH | 0 | 3000
+Transporte irregular | 0 | 3000
+Modificação ilegal | 0 | 2000
+Faróis apagados à noite | 0 | 2000
+Emprestar veículo para condutor não habilitado | 0 | 5000
+Evasão de Fronteira | 500 | 20000
+Estacionar em local proibido (Praça) | 0 | 20000
+Pena Máxima reduzida | 200 | 20000`
+};
+const ITENS = [
+  ['droga','Droga','quantidade / tipo'],
+  ['a1','Arma Classe 1','qtd / modelo'],
+  ['a2','Arma Classe 2','qtd / modelo'],
+  ['a3','Arma Classe 3','qtd / modelo'],
+  ['branca','Arma branca','qtd / tipo'],
+  ['din','Dinheiro sujo','valor'],
+  ['mun','Munição','quantidade'],
+  ['artef','Artefatos suspeitos','descrição']
+];
+const LS = 'gerador_ro_cfg_v1';
+let cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem(LS) || '{}'));
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const radio = n => { const e = document.querySelector(`input[name="${n}"]:checked`); return e ? e.value : null; };
+const chip = (name, val, label, type='radio') => `<label class="chip"><input type="${type}" name="${name}" value="${esc(val)}"><span>${label}</span></label>`;
+const saveCfg = () => localStorage.setItem(LS, JSON.stringify(cfg));
+
+function parseOcc(){
+  return cfg.occ.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const p = l.split('|').map(s => s.trim());
+    let desc = p[3] || '';
+    if (desc.includes('{') || desc.length > 80) desc = '';   // formato antigo (texto completo) → ignora
+    return {cod:p[0]||'', nome:p[1]||'', crimes:p[2]||'', desc, reg:p[4]||'', local:p[5]||'', info:p.slice(6).join(' | ')};
+  });
+}
+function parseReg(){
+  const r = {};
+  cfg.reg.split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+    const [n, subs] = l.split(':');
+    r[n.trim()] = subs ? subs.split(',').map(s => s.trim()).filter(Boolean) : [];
+  });
+  return r;
+}
+
+/* ---------- código penal ---------- */
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const brl = n => 'R$ ' + n.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+function parseCP(){
+  return cfg.cp.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const p = l.split('|').map(s => s.trim());
+    return {nome:p[0], pena:+p[1] || 0, multa:+String(p[2] || '0').replace(/[^\d]/g, '') || 0};
+  }).filter(c => c.nome);
+}
+const findCP = n => parseCP().find(c => norm(c.nome) === norm(n));
+let sel = [], autoOcc = [];
+// sugestões: seleção no formulário → crimes do código
+const SUG = {
+  droga: ['Tráfico de Drogas'], a1: ['Porte/Posse ilegal de armas - Classe 01'], a2: ['Porte/Posse ilegal de armas - Classe 02'],
+  a3: ['Posse de armamento militar'], mun: ['Tráfico de Municao'], din: ['Dolares Ilícitos'], artef: ['Produtos ilícitos'],
+  fugaVeic: ['Desobedecer à ordem legal de parada', 'Direção perigosa'], fugaPe: ['Desobediência'],
+  tiros: ['Tentativa de Homicídio a Oficial'], resistiu: ['Desobediência', 'Desacato']
+};
+function addCrime(nome, inc = true){
+  const i = sel.findIndex(c => norm(c.nome) === norm(nome));
+  if (i >= 0) { if (inc) sel[i].qtd++; }
+  else { const c = findCP(nome); if (!c) return false; sel.push({...c, qtd:1}); }
+  return true;
+}
+function renderCPGrid(){
+  const q = norm($('#cpBusca').value);
+  const lista = parseCP().filter(c => !q || norm(c.nome).includes(q));
+  const ativos = new Set(sel.map(c => c.nome));
+  $('#cpGrid').innerHTML = lista.map(c =>
+    `<button type="button" class="cpb${ativos.has(c.nome) ? ' on' : ''}" data-cp="${esc(c.nome)}">${esc(c.nome)}<small>⏱${c.pena} · ${brl(c.multa)}</small></button>`).join('')
+    || '<span class="mut">Nenhum crime encontrado.</span>';
+}
+function renderSel(){
+  $('#cpSel').innerHTML = sel.map((c, i) =>
+    `<div class="selrow"><span>${esc(c.nome)}</span>
+      <button type="button" data-sel="${i}" data-a="-">−</button><b>${c.qtd}</b><button type="button" data-sel="${i}" data-a="+">+</button>
+      <span class="mut">⏱${c.pena * c.qtd} · ${brl(c.multa * c.qtd)}</span>
+      <button type="button" data-sel="${i}" data-a="x">✕</button></div>`).join('');
+  const t = totais();
+  $('#cpTot').innerHTML = sel.length ? `Referência → Pena: ${t.pena} ${esc(cfg.penaUnid)} · Multa: ${brl(t.multa)} <span class="mut" style="font-weight:400">(não vai no relatório — aplicar no tablet)</span>` : '';
+  // sugestões
+  const chaves = [...ITENS.filter(([k]) => $('#it_' + k).checked).map(([k]) => k),
+                  ...[...document.querySelectorAll('input[name=ev]:checked')].map(e => e.value)];
+  const ja = new Set(sel.map(c => norm(c.nome)));
+  const sug = [...new Set(chaves.flatMap(k => SUG[k] || []))].filter(n => findCP(n) && !ja.has(norm(n)));
+  $('#cpSug').innerHTML = sug.map(n => `<button type="button" class="cpb" data-cp="${esc(n)}">+ ${esc(n)}</button>`).join('');
+  $('#cpSugBox').hidden = !sug.length;
+  document.querySelectorAll('#cpGrid .cpb').forEach(b => b.classList.toggle('on', ja.has(norm(b.dataset.cp))));
+}
+const totais = () => sel.reduce((t, c) => ({pena: t.pena + c.pena * c.qtd, multa: t.multa + c.multa * c.qtd}), {pena:0, multa:0});
+function crimesNomes(){
+  const extra = $('#crimes').value.split(/[;,]/).map(s => s.trim()).filter(Boolean);
+  return [...sel.map(c => (c.qtd > 1 ? c.qtd + 'x ' : '') + c.nome), ...extra];
+}
+let origemAuto = true;   // "Como começou" acompanha a ocorrência até o usuário escolher manualmente
+const evOn = n => !!document.querySelector(`input[name=ev][value=${n}]:checked`);
+// "a ~ b ~ c" → sem refém ~ com refém ~ com refém e fuga
+function crimesDaOcc(o){
+  if (!o) return [];
+  const ref = evOn('refem'), fuga = evOn('fugaVeic') || evOn('fugaPe');
+  return o.crimes.split(/[;,]/).map(s => s.trim()).filter(Boolean).map(s => {
+    const v = s.split('~').map(x => x.trim());
+    return v.length === 1 ? v[0] : ref ? (fuga && v[2] ? v[2] : v[1]) : v[0];
+  });
+}
+function aplicarCrimesOcc(o, setExtras = true){
+  const oldQ = {};
+  sel.forEach(c => { if (autoOcc.includes(c.nome)) oldQ[c.nome] = c.qtd; });
+  sel = sel.filter(c => !autoOcc.includes(c.nome)); autoOcc = [];
+  const extras = [];
+  crimesDaOcc(o).forEach(n => {
+    const c = findCP(n);
+    if (!c) { extras.push(n); return; }
+    if (!sel.some(s => s.nome === c.nome)) { sel.push({...c, qtd: oldQ[c.nome] || 1}); autoOcc.push(c.nome); }
+  });
+  if (setExtras) $('#crimes').value = extras.join(', ');
+}
+
+/* ---------- render ---------- */
+// códigos 10 são do BPE (Bahamas); no Complexo aparece só o nome
+const codDe = o => (o && modeloAtual() === 'bpe') ? o.cod : '';
+function renderOcc(){
+  const marcado = radio('occ');
+  const grupos = {};
+  parseOcc().forEach((o, i) => {
+    const g = o.reg ? 'Ações – ' + o.reg.split(':')[0].trim() : 'Ocorrências gerais';
+    (grupos[g] = grupos[g] || []).push(chip('occ', i, (codDe(o) ? `<b>${esc(codDe(o))}</b> ` : '') + esc(o.nome)));
+  });
+  $('#occBox').innerHTML = Object.entries(grupos).map(([g, cs]) => `<div class="grp">${esc(g)}</div><div class="chips">${cs.join('')}</div>`).join('')
+    + `<div class="chips" style="margin-top:6px">${chip('occ', 'outra', 'Outra…')}</div>`;
+  if (marcado !== null) { const el = document.querySelector(`input[name=occ][value="${marcado}"]`); if (el) el.checked = true; }
+}
+function aplicarLocalOcc(o){
+  const box = $('#occInfo');
+  box.hidden = !(o && o.info);
+  if (o && o.info) box.textContent = 'ℹ️ Regras da ação (manual da cidade): ' + o.info;
+  if (o && origemAuto) {
+    const alvo = o.reg ? 'alarme' : norm(o.nome).includes('oficial ferido') ? 'qrt' : 'denuncia';
+    document.querySelector(`input[name=origem][value=${alvo}]`).checked = true;
+  }
+  if (!o || !o.reg) return;
+  const [r, s] = o.reg.split(':').map(x => x.trim());
+  const ri = document.querySelector(`input[name=iniR][value="${r}"]`);
+  if (ri) {
+    ri.checked = true; renderSub('ini');
+    const si = s && document.querySelector(`input[name=iniS][value="${s}"]`);
+    if (si) si.checked = true;
+  }
+  const det = $('#iniDet');
+  if (!det.value.trim() || det.dataset.auto) { det.value = o.local; det.dataset.auto = '1'; }
+}
+function renderReg(p){
+  $(`#${p}Reg`).innerHTML = Object.keys(parseReg()).map(r => chip(p+'R', r, esc(r))).join('');
+  renderSub(p);
+}
+function renderSub(p){
+  const subs = parseReg()[radio(p+'R')] || [];
+  const box = $(`#${p}Sub`);
+  box.innerHTML = subs.map(s => chip(p+'S', s, esc(s))).join('');
+  box.hidden = !subs.length;
+}
+const modeloAtual = () => radio('modelo') || cfg.modelo;
+const pmReg = () => radio('pmReg') || cfg.pmReg || 'cpx';
+const listaUnid = m => m === 'pm'
+  ? listaUnid(pmReg() === 'bah' ? 'bpe' : 'bpm')
+  : (cfg.unid[m] || '').split(',').map(s => s.trim()).filter(Boolean);
+const unidKey = () => { const m = modeloAtual(); return m === 'pm' ? 'pm_' + pmReg() : m; };
+function renderUnid(){
+  const m = modeloAtual(), lista = listaUnid(m), k = unidKey();
+  const sel = lista.includes(cfg.unidSel[k]) ? cfg.unidSel[k] : '';
+  $('#unidBox').innerHTML = chip('unid', '', 'Sem unidade') + lista.map(u => chip('unid', u, esc(u))).join('');
+  document.querySelector(`input[name=unid][value="${esc(sel)}"]`).checked = true;
+}
+const unidade = () => radio('unid') || '';
+function renderParc(){
+  $('#parcBox').innerHTML = cfg.parceiros.map(n => chip('parc', n, esc(n), 'checkbox')).join('');
+  $('#meuNome').textContent = cfg.nome;
+  $('#semNome').hidden = !!cfg.nome;
+}
+function renderItens(){
+  $('#itensBox').innerHTML = ITENS.map(([k,n,ph]) =>
+    `<label class="item"><input type="checkbox" id="it_${k}"><span>${n}</span><input type="text" id="itd_${k}" placeholder="${ph} (opcional)"></label>`).join('');
+}
+function addSusp(){
+  $('#suspBox').insertAdjacentHTML('beforeend',
+    `<div class="dynrow susp"><input type="text" class="sNome" placeholder="Nome do suspeito"><input type="text" class="sId" placeholder="ID / passaporte" style="max-width:150px"><button type="button" class="sm" onclick="this.parentNode.remove();build()">✕</button></div>`);
+}
+function addVeic(){
+  $('#veicBox').insertAdjacentHTML('beforeend',
+    `<div class="dynrow veic"><input type="text" class="vMod" placeholder="Modelo"><input type="text" class="vCor" placeholder="Cor" style="max-width:110px"><input type="text" class="vPlaca" placeholder="Placa" style="max-width:110px"><label><input type="checkbox" class="vApr" checked> apreendido</label><button type="button" class="sm" onclick="this.parentNode.remove();build()">✕</button></div>`);
+}
+
+/* ---------- leitura ---------- */
+function getOcc(){
+  const v = radio('occ');
+  if (v === null) return null;
+  if (v === 'outra') return {cod:$('#occCod').value.trim(), nome:$('#occNome').value.trim(), crimes:'', desc:''};
+  return parseOcc()[+v] || null;
+}
+function locStr(p){
+  const r = radio(p+'R'); const s = radio(p+'S'); const d = $(`#${p}Det`).value.trim();
+  if (!r && !d) return '';
+  return [r, s].filter(Boolean).join(' – ') + (d ? (r ? ` (${d})` : d) : '');
+}
+const locIni = () => locStr('ini');
+const locFim = () => $('#mesmoLocal').checked ? locIni() : (locStr('fim') || locIni());
+function suspeitos(){
+  return [...document.querySelectorAll('.susp')].map(r => {
+    const n = r.querySelector('.sNome').value.trim(), id = r.querySelector('.sId').value.trim();
+    if (!n && !id) return '';
+    return (n || 'Não identificado') + (id ? ` (ID ${id})` : '');
+  }).filter(Boolean);
+}
+function veiculos(){
+  return [...document.querySelectorAll('.veic')].map(r => ({
+    mod:r.querySelector('.vMod').value.trim(), cor:r.querySelector('.vCor').value.trim(),
+    placa:r.querySelector('.vPlaca').value.trim().toUpperCase(), apr:r.querySelector('.vApr').checked
+  })).filter(v => v.mod || v.cor || v.placa);
+}
+const veicStr = v => [v.mod, v.cor].filter(Boolean).join(' ') + (v.placa ? ` – Placa ${v.placa}` : '');
+function itens(){
+  return ITENS.filter(([k]) => $('#it_'+k).checked).map(([k,n]) => {
+    const d = $('#itd_'+k).value.trim(); return n + (d ? ` (${d})` : '');
+  });
+}
+function policiais(){
+  const lista = [cfg.nome,
+    ...[...document.querySelectorAll('input[name="parc"]:checked')].map(e => e.value),
+    ...$('#outrosPol').value.split(/[,;\n]/).map(s => s.trim())];
+  return [...new Set(lista.filter(Boolean))];
+}
+const simNao = (n, det) => radio(n) === 'sim' ? ('Sim' + ($(det).value.trim() ? ` – ${$(det).value.trim()}` : '')) : 'Não';
+function dataBR(){
+  const v = $('#data').value; if (!v) return '';
+  const [y,m,d] = v.split('-'); return `${d}/${m}/${y}`;
+}
+
+function relatoAuto(){
+  const o = getOcc();
+  const crime = o ? (o.desc || o.nome.toLowerCase() || '[ocorrência]') : '[ocorrência]';
+  const ini = locIni() || '[local]', fim = locFim() || '[local]';
+  const sus = suspeitos(), pl = sus.length > 1;
+  const V = (s, p) => pl ? p : s;
+  const quem = sus.length ? `${V('o suspeito','os suspeitos')} ${sus.join(', ')}` : 'o suspeito';
+  const ELE = V('O indivíduo', 'Os indivíduos');
+  const ev = n => !!document.querySelector(`input[name=ev][value=${n}]:checked`);
+  const vs = veiculos(), v = vs[0], its = itens(), crimes = crimesNomes().join(', ');
+  const origem = radio('origem');
+  const fr = [];
+
+  // 1. início
+  if (origem === 'patrulha') fr.push(`Durante patrulhamento em ${ini}, a equipe flagrou ${quem} praticando ${crime}.`);
+  else if (origem === 'abordagem') fr.push(`Durante abordagem de rotina em ${ini}, a equipe constatou que ${quem} ${V('estava envolvido','estavam envolvidos')} em ${crime}.`);
+  else {
+    fr.push(origem === 'apoio'
+      ? `A equipe deslocou-se em apoio a outra unidade para atender ocorrência de ${crime} em ${ini}.`
+      : origem === 'alarme'
+      ? `Durante o serviço, a equipe recebeu um alarme de ${crime} em ${ini} e deslocou-se imediatamente ao local.`
+      : origem === 'qrt'
+      ? `Durante o serviço, a equipe recebeu uma QRT em ${ini} e deslocou-se imediatamente em apoio, constatando ocorrência de ${crime}.`
+      : `Durante o serviço, a equipe recebeu via central uma QRU de ${crime} em ${ini}.`);
+    fr.push(`Ao chegar ao local, foi possível localizar ${quem}.`);
+  }
+  if (ev('refem')) fr.push('No local, havia refém(ns) sob poder dos criminosos.');
+  if (ev('negociacao')) fr.push(`Foi realizada negociação com os criminosos${ev('refem') ? ', resultando na liberação do(s) refém(ns) em segurança' : ''}.`);
+  // 2. fuga / confronto
+  const fVeic = ev('fugaVeic'), fPe = ev('fugaPe'), fuga = fVeic || fPe;
+  if (fuga) {
+    const como = fVeic && fPe ? `${v ? 'no veículo ' + veicStr(v) : 'em um veículo'} e, posteriormente, a pé`
+               : fVeic ? (v ? 'no veículo ' + veicStr(v) : 'em um veículo') : 'a pé';
+    fr.push(`${ELE} ${V('iniciou','iniciaram')} fuga ${como}, sendo ${V('acompanhado','acompanhados')} pela equipe.`);
+  }
+  if (ev('tiros')) fr.push(`Durante ${fuga ? 'o acompanhamento' : 'a ação'}, houve troca de tiros com a equipe.`);
+  // 3. detenção
+  const detido = V('foi detido', 'foram detidos');
+  if (ev('resistiu')) fr.push(`${ELE} ${V('resistiu','resistiram')} à prisão, sendo necessário o uso moderado da força, e ${detido} em ${fim}.`);
+  else if (ev('rendeu')) fr.push(`${ELE} ${V('rendeu-se','renderam-se')} sem oferecer resistência e ${detido} em ${fim}.`);
+  else fr.push(`Após ${fuga ? 'a perseguição' : 'a abordagem'}, ${ELE.toLowerCase()} ${detido} em ${fim}.`);
+  // 4. apreensões
+  if (its.length) fr.push(cfg.compacto ? 'Em revista, foram apreendidos os itens relacionados no relatório.' : `Em revista, foram apreendidos os seguintes itens: ${its.join(', ')}.`);
+  const apr = vs.filter(x => x.apr);
+  if (apr.length) fr.push(apr.length > 1 ? `Os veículos ${apr.map(veicStr).join(' e ')} foram apreendidos.` : `O veículo ${veicStr(apr[0])} foi apreendido.`);
+  if (ev('ferido')) fr.push(`${ELE} ${V('apresentava','apresentavam')} ferimentos e ${V('foi socorrido','foram socorridos')} ao hospital antes da condução.`);
+  // 5. desfecho
+  let fim5 = `${V('O detido foi encaminhado','Os detidos foram encaminhados')} ao presídio`;
+  if (crimes && !cfg.compacto) fim5 += ` pelos crimes/infrações de: ${crimes}`;
+  if (radio('fianca') === 'sim') { const fv = $('#fiancaVal').value.trim(); fim5 += `, sendo paga fiança${fv ? ' no valor de ' + fv : ''}`; }
+  if (radio('alvara') === 'sim') { const ad = $('#alvaraDet').value.trim(); fim5 += `, e ${V('liberado','liberados')} mediante alvará${ad ? ' (' + ad + ')' : ''}`; }
+  fr.push(fim5 + '.');
+  return fr.join(' ');
+}
+const HINTS = {
+  auto: 'O texto se monta sozinho com o que você seleciona. Se começar a digitar, muda para "Editar".',
+  editar: 'Edite à vontade: o texto não é mais sobrescrito. "↻ Recarregar" volta ao automático atualizado.',
+  manual: 'Escreva o relato do zero.'
+};
+
+/* ---------- montagem ---------- */
+function build(){
+  if (ehPM()) { buildPM(); return; }
+  const modo = radio('relModo') || 'auto';
+  if (modo === 'auto') $('#relato').value = relatoAuto();
+  $('#modoHint').textContent = HINTS[modo];
+  $('#relato').placeholder = modo === 'manual' ? 'Escreva aqui o relato da ocorrência...' : '';
+  const o = getOcc();
+  const occTxt = o ? [codDe(o), o.nome].filter(Boolean).join(' – ') : 'selecione a ocorrência';
+  const ini = locIni() || '[local]', fim = locFim() || '[local]';
+  const sus = suspeitos(), grupo = $('#grupo').value.trim();
+  const vs = veiculos(), its = itens(), pols = policiais();
+  const relato = $('#relato').value.trim(), obs = $('#obs').value.trim();
+  renderSel();
+  const cn = crimesNomes(), tot = totais();
+  const crimes = cn.join(', ');
+  const fianca = simNao('fianca', '#fiancaVal'), alvara = simNao('alvara', '#alvaraDet');
+  const data = dataBR(), hora = $('#hora').value;
+  let t;
+
+  if (radio('modelo') === 'bpe') {
+    const local = ini === fim ? ini : `${ini} → ${fim}`;
+    const apr = vs.filter(v => v.apr);
+    t = [
+      '🛡️ BATALHÃO DE POLÍCIA ESTADUAL 🛡️',
+      '📋 RELATÓRIO DE OCORRÊNCIA E APREENSÃO',
+      ...(unidade() ? [`🚔 UNIDADE: ${unidade().toUpperCase()}${emoteDe(unidade()) ? ' ' + emoteDe(unidade()) : ''}`] : []),
+      '',
+      `🚨 OCORRÊNCIA: ${occTxt.toUpperCase()}`,
+      '',
+      ...(cfg.compacto ? [`📅 DATA: ${data} | 🕒 HORÁRIO DA QRU: ${hora}`] : [`📅 DATA: ${data}`, `🕒 HORÁRIO DA QRU: ${hora}`]),
+      `📍 LOCAL: ${local}`,
+      `🚹 IDENTIFICAÇÃO DO SUSPEITO: ${(sus.join(', ') || 'Não identificado') + (grupo ? ` – Grupo: ${grupo}` : '')}`,
+      '',
+      '📝 DESCRIÇÃO:',
+      relato || '[descreva a ocorrência]',
+      '',
+      `🚘 VEÍCULO APREENDIDO: ${apr.length ? apr.map(veicStr).join(' | ') : 'Não houve'}`,
+      `📦 ITENS APREENDIDOS: ${its.length ? its.join(', ') : 'Não houve'}`,
+      ...(cfg.compacto ? [`💰 FIANÇA: ${fianca} | 📄 ALVARÁ: ${alvara}`] : [`💰 FIANÇA: ${fianca}`, `📄 ALVARÁ: ${alvara}`]),
+      `⚖️ CRIMES: ${crimes || 'Nenhum'}`,
+      ...(obs ? ['', `⚠️ OBSERVAÇÕES: ${obs}`] : []),
+      '',
+      `👮 POLICIAIS DA PRIMÁRIA RESPONSÁVEIS: ${pols.join(', ')}`,
+      '',
+      '✍️ Atenciosamente,',
+      cfg.nome + (cfg.nome && unidade() ? ` – ${unidade()}` : '')
+    ];
+  } else {
+    const obsLinhas = [
+      obs,
+      `Itens apreendidos: ${its.length ? its.join(', ') : 'Nenhum'}`,
+      `Fiança: ${fianca}`,
+      `Alvará: ${alvara}`,
+      `Policiais envolvidos: ${pols.join(', ')}`
+    ].filter(Boolean);
+    const grupoTxt = [grupo || 'Não identificado', sus.length ? `Suspeito(s): ${sus.join(', ')}` : ''].filter(Boolean).join(' – ');
+    t = [
+      '🛡️ 1º Batalhão de Polícia Militar do Complexo 🛡️',
+      ...(unidade() ? [`🚔 Unidade: ${unidade()}${emoteDe(unidade()) ? ' ' + emoteDe(unidade()) : ''}`] : []),
+      '',
+      `📝 Relato: [${occTxt}${data ? ` | ${data}` : ''}${hora ? ` às ${hora}` : ''}] ${relato || '[descreva a ocorrência]'}`,
+      `📍 Local: Início: ${ini} | Fim: ${fim}`,
+      `🚹 Grupo: ${grupoTxt}`,
+      `🚘 Veículos envolvidos: ${vs.length ? vs.map(v => veicStr(v) + (v.apr ? ' (apreendido)' : '')).join(' | ') : 'Nenhum'}`,
+      `🚨 Crimes/Multas: ${crimes || 'Nenhum'}`,
+      `⚠️ Observações: ${obsLinhas.join(cfg.compacto ? ' | ' : '\n')}`
+    ];
+  }
+  // formatação para o tablet: o jogo descarta linhas vazias, então trocamos por algo que ele aceite
+  const SEP = {invisivel: 'ㅤ', linha: '────────────', vazio: ''};
+  const linhas = t.join('\n').split('\n');
+  const final = cfg.sep === 'nenhum' ? linhas.filter(l => l !== '') : linhas.map(l => l === '' ? SEP[cfg.sep] : l);
+  $('#out').value = final.join('\n');
+  const n = [...$('#out').value].length, lim = cfg.limite || 1200;
+  $('#cnt').innerHTML = `<b style="color:${n > lim ? '#ff5c5c' : n > lim * .9 ? 'var(--warn)' : 'var(--ok)'}">${n}/${lim}</b> <span class="mut">caracteres</span>`
+    + (n > lim ? ' <span style="color:#ff5c5c">— acima do limite do tablet! Use ✂️ Compacto ou encurte o relato.</span>' : '');
+}
+
+/* ---------- ações ---------- */
+function agora(){
+  const d = new Date(), p = n => String(n).padStart(2,'0');
+  $('#data').value = `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+  $('#hora').value = `${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+/* ---------- PM ---------- */
+const ehPM = () => modeloAtual() === 'pm';
+function emoteDe(u){   // linhas "UNIDADE = emote" nas configurações
+  for (const l of (cfg.emotes || '').split('\n')) {
+    const i = l.indexOf('=');
+    if (i > 0 && norm(l.slice(0, i).trim()) === norm(u)) return l.slice(i + 1).trim();
+  }
+  return '';
+}
+function textosPM(){
+  const nomeCurto = (cfg.nome.split('|')[0] || '').trim();
+  const u = unidade();
+  const emo = u ? emoteDe(u) : '';
+  const quem = `${nomeCurto || '[seu nome]'}${u ? ` (${u}${emo ? ' ' + emo : ''})` : ''}`;
+  const [cEnt, cSai] = pmReg() === 'bah' ? ['10-08', '10-07'] : ['QRV', 'QTX'];
+  const ini = pmReg() === 'bah' ? 'Central' : 'QAP central';   // QAP é código Q: não usar em Bahamas
+  const ent = `${ini}, ${quem} em ${cEnt}`;
+  const sai = `${ini}, ${quem} em ${cSai}`;
+  const up = id => $(id).value.trim().toUpperCase();
+  const qrus = [...document.querySelectorAll('input[name=pmQru]:checked')].map(e => e.value);
+  if ($('#pmQruTxt').value.trim()) qrus.push($('#pmQruTxt').value.trim());
+  const qru = [up('#pmMod') || 'MODELO', up('#pmCor') || 'COR', up('#pmPlaca') || 'PLACA', qrus.join(' + ').toUpperCase() || 'QRU',
+               ...(radio('pmStatus') ? [radio('pmStatus')] : []), $('#pmRadio').value.trim() || 'RADIO'].join(' | ');
+  return {qru, ent, sai};
+}
+function buildPM(){
+  const t = textosPM(), bah = pmReg() === 'bah';
+  $('#pmPrevQru').textContent = t.qru; $('#pmPrevEnt').textContent = t.ent; $('#pmPrevSai').textContent = t.sai;
+  $('#lblEnt').textContent = `🟢 Entrando em serviço (${bah ? '10-08' : 'QRV'})`;
+  $('#lblSai').textContent = `🔴 Saindo de serviço (${bah ? '10-07' : 'QTX'})`;
+  $('#out').value = t[radio('pmTipo')] || t.qru;
+  $('#cnt').innerHTML = `<span class="mut">${[...$('#out').value].length} caracteres</span>`;
+}
+function aplicarModo(){
+  const pm = ehPM();
+  $('#f').hidden = pm; $('#pmF').hidden = !pm; $('#sepRow').hidden = pm;
+  $('#btnCopy').textContent = pm ? '📋 Copiar mensagem' : '📋 Copiar relatório';
+  $('#btnNovo').textContent = pm ? '🆕 Limpar PM' : '🆕 Nova ocorrência';
+}
+async function copiarTexto(txt){
+  try { await navigator.clipboard.writeText(txt); }
+  catch { const a = document.createElement('textarea'); a.value = txt; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove(); }
+}
+
+async function copiar(){
+  build();
+  const txt = $('#out').value;
+  await copiarTexto(txt);
+  const falta = [];
+  if (ehPM()) {
+    if (!cfg.nome) falta.push('seu nome (⚙️)');
+  } else {
+    if (!getOcc()) falta.push('ocorrência');
+    if (!locIni()) falta.push('local');
+    if (!$('#relato').value.trim()) falta.push('relato');
+    if (!cfg.nome) falta.push('seu nome (⚙️)');
+  }
+  const t = $('#toast');
+  t.textContent = falta.length ? `⚠️ Copiado, mas falta: ${falta.join(', ')}` : 'Copiado! Cole no jogo com Ctrl+V';
+  t.style.background = falta.length ? 'var(--warn)' : 'var(--ok)';
+  t.classList.add('on'); setTimeout(() => t.classList.remove('on'), falta.length ? 3500 : 1600);
+}
+function novo(){
+  if (ehPM()) {
+    const r = pmReg(); $('#pmF').reset(); $('#pmRadio').value = cfg.radio || '';
+    document.querySelector(`input[name=pmReg][value=${r}]`).checked = true; renderUnid(); build(); return;
+  }
+  $('#f').reset();
+  $('#suspBox').innerHTML = ''; $('#veicBox').innerHTML = '';
+  addSusp(); renderUnid();
+  sel = []; autoOcc = []; renderCPGrid();
+  renderSub('ini'); renderSub('fim');
+  $('#fimBox').hidden = true; $('#occOutra').hidden = true; $('#occInfo').hidden = true;
+  delete $('#iniDet').dataset.auto; origemAuto = true;
+  agora(); build();
+}
+const setModo = m => { document.querySelector(`input[name=relModo][value=${m}]`).checked = true; };
+
+document.addEventListener('click', e => {
+  const cp = e.target.closest('[data-copy]');
+  if (cp) {
+    const t = textosPM()[cp.dataset.copy];
+    copiarTexto(t).then(() => { const s = $('#toast'); s.textContent = 'Copiado! Cole no jogo com Ctrl+V'; s.style.background = 'var(--ok)'; s.classList.add('on'); setTimeout(() => s.classList.remove('on'), 1600); });
+    return;
+  }
+  const b = e.target.closest('[data-cp]');
+  if (b) { addCrime(b.dataset.cp); build(); return; }
+  const r = e.target.closest('[data-sel]');
+  if (r) {
+    const i = +r.dataset.sel, a = r.dataset.a;
+    if (a === '+') sel[i].qtd++;
+    else if (a === '-' && sel[i].qtd > 1) sel[i].qtd--;
+    else sel.splice(i, 1);
+    build();
+  }
+});
+$('#cpBusca').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.ctrlKey) {
+    e.preventDefault();
+    const first = $('#cpGrid [data-cp]');
+    if (first) { addCrime(first.dataset.cp); $('#cpBusca').value = ''; renderCPGrid(); build(); }
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'cpBusca') { renderCPGrid(); renderSel(); return; }
+  if (e.target.id === 'relato' && radio('relModo') === 'auto') setModo('editar');
+  if (e.target.id === 'iniDet') delete e.target.dataset.auto;
+  if (e.target.id === 'pmRadio') { cfg.radio = e.target.value.trim(); saveCfg(); }
+  if (e.target.id && e.target.id.startsWith('itd_')) $('#it_' + e.target.id.slice(4)).checked = !!e.target.value.trim() || $('#it_' + e.target.id.slice(4)).checked;
+  if (e.target.id === 'fiancaVal' && e.target.value.trim()) document.querySelector('input[name=fianca][value=sim]').checked = true;
+  if (e.target.id === 'alvaraDet' && e.target.value.trim()) document.querySelector('input[name=alvara][value=sim]').checked = true;
+  build();
+});
+document.addEventListener('change', e => {
+  const n = e.target.name;
+  if (n === 'iniR') renderSub('ini');
+  if (n === 'fimR') renderSub('fim');
+  if (n === 'occ') {
+    $('#occOutra').hidden = e.target.value !== 'outra';
+    const o = getOcc();
+    aplicarCrimesOcc(o); aplicarLocalOcc(o); renderCPGrid();
+  }
+  if (n === 'origem') origemAuto = false;
+  if (n === 'sep') { cfg.sep = e.target.value; saveCfg(); }
+  if (e.target.id === 'compacto') { cfg.compacto = e.target.checked; saveCfg(); }
+  if (n === 'ev' && (e.target.value === 'refem' || e.target.value.startsWith('fuga'))) aplicarCrimesOcc(getOcc(), false);
+  if (n === 'relModo') {
+    if (e.target.value === 'manual') $('#relato').value = '';
+    if (e.target.value === 'editar' && !$('#relato').value.trim()) $('#relato').value = relatoAuto();
+    if (e.target.value !== 'auto') $('#relato').focus();
+  }
+  if (n === 'modelo') { cfg.modelo = e.target.value; saveCfg(); renderUnid(); renderOcc(); aplicarModo(); }
+  if (n === 'unid') { cfg.unidSel[unidKey()] = e.target.value; saveCfg(); }
+  if (n === 'pmReg') { cfg.pmReg = e.target.value; saveCfg(); renderUnid(); }
+  if (e.target.id === 'mesmoLocal') $('#fimBox').hidden = e.target.checked;
+  build();
+});
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); copiar(); }
+  if (e.altKey && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); novo(); }
+});
+$('#btnCopy').onclick = copiar;
+$('#btnNovo').onclick = novo;
+$('#btnAgora').onclick = () => { agora(); build(); };
+$('#btnRegen').onclick = () => {
+  $('#relato').value = relatoAuto();
+  if (radio('relModo') === 'manual') setModo('editar');
+  build();
+};
+$('#addSusp').onclick = () => { addSusp(); build(); };
+$('#addVeic').onclick = () => { addVeic(); build(); };
+
+/* ---------- configurações ---------- */
+function abrirCfg(){
+  $('#cNome').value = cfg.nome; $('#cParc').value = cfg.parceiros.join('\n');
+  $('#cOcc').value = cfg.occ; $('#cReg').value = cfg.reg;
+  $('#cUnidBpm').value = cfg.unid.bpm; $('#cUnidBpe').value = cfg.unid.bpe;
+  $('#cCP').value = cfg.cp; $('#cPenaUnid').value = cfg.penaUnid;
+  $('#cEmo').value = cfg.emotes || '';
+  $('#dlg').showModal();
+}
+$('#btnCfg').onclick = abrirCfg;
+$('#cCancel').onclick = () => $('#dlg').close();
+$('#cRestaurar').onclick = () => {
+  $('#cOcc').value = DEF.occ; $('#cReg').value = DEF.reg;
+  $('#cUnidBpm').value = DEF.unid.bpm; $('#cUnidBpe').value = DEF.unid.bpe;
+  $('#cCP').value = DEF.cp; $('#cPenaUnid').value = DEF.penaUnid;
+};
+$('#cSave').onclick = () => {
+  cfg.nome = $('#cNome').value.trim();
+  cfg.parceiros = $('#cParc').value.split('\n').map(s => s.trim()).filter(Boolean);
+  cfg.occ = $('#cOcc').value.trim() || DEF.occ;
+  cfg.reg = $('#cReg').value.trim() || DEF.reg;
+  cfg.unid = {bpm: $('#cUnidBpm').value.trim(), bpe: $('#cUnidBpe').value.trim()};
+  cfg.cp = $('#cCP').value.trim() || DEF.cp;
+  cfg.penaUnid = $('#cPenaUnid').value.trim();
+  cfg.emotes = $('#cEmo').value.trim();
+  saveCfg(); renderCPGrid();
+  renderOcc(); renderReg('ini'); renderReg('fim'); renderParc(); renderUnid();
+  $('#dlg').close(); build();
+};
+
+/* ---------- init ---------- */
+// migração: versões antigas tinham só 10-31/10-34 → carrega as ações do manual mantendo ocorrências próprias
+if ((cfg.ver || 0) < 3) {
+  const nomeDe = l => norm(l.split('|')[1] || '');
+  const ANTIGOS = ['Tráfico de Drogas', 'Roubo ao Aeroporto de Sucata'];   // nomes de versões anteriores
+  const padrao = new Set([...DEF.occ.split('\n').map(nomeDe), ...ANTIGOS.map(norm)]);
+  const proprias = cfg.occ.split('\n').filter(l => l.trim() && !padrao.has(nomeDe(l)));
+  cfg.occ = [DEF.occ, ...proprias].join('\n'); cfg.ver = 3; saveCfg();
+}
+// migração v4: unidade RP no Complexo
+if ((cfg.ver || 0) < 4) {
+  if (!listaUnid('bpm').some(u => norm(u) === 'rp')) cfg.unid = {...cfg.unid, bpm: ['RP', ...listaUnid('bpm')].join(', ')};
+  cfg.ver = 4; saveCfg();
+}
+renderOcc(); renderReg('ini'); renderReg('fim'); renderParc(); renderItens();
+document.querySelector(`input[name=modelo][value=${cfg.modelo}]`).checked = true;
+document.querySelector(`input[name=sep][value=${cfg.sep}]`).checked = true;
+$('#compacto').checked = !!cfg.compacto;
+$('#pmRadio').value = cfg.radio || '';
+document.querySelector(`input[name=pmReg][value=${cfg.pmReg === 'bah' ? 'bah' : 'cpx'}]`).checked = true;
+aplicarModo();
+renderUnid(); renderCPGrid(); addSusp(); agora(); build();
+if (!cfg.nome) abrirCfg();
+</script>
+<script type="module" src="js/ro-acesso.js"></script>
+</body>
+</html>

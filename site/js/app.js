@@ -1,5 +1,6 @@
 import { db, DEMO } from './db.js';
 import { VARIAVEIS, preencher, renderDiscord, FERRAMENTAS, EMOJIS, aplicar, fmtData, fmtHora } from './discord.js';
+import { renderConteudo, montarMaterial, AJUDA_MATERIAL, calcPratica, situacaoAluno, SIT_PILL, SIT_TXT, fmtNota, semMarcas } from './aula.js';
 
 /* ================================================================ base */
 const CFG = window.BPE_CONFIG || {};
@@ -36,7 +37,7 @@ function confirmar(onde, texto, okTxt, fn, extra) {
       el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: () => cf.remove() })));
   onde.append(cf); cf.scrollIntoView({ block: 'nearest' });
 }
-function abrirSheet(...kids) { const s = $('#sheet-in'); s.textContent = ''; s.append(...kids); $('#sheet').hidden = false; $('#sheet').scrollTop = 0; }
+function abrirSheet(...kids) { const s = $('#sheet-in'); s.textContent = ''; s.classList.remove('largo'); s.append(...kids); $('#sheet').hidden = false; $('#sheet').scrollTop = 0; }
 function fecharSheet() { $('#sheet').hidden = true; }
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') fecharSheet(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) fecharSheet(); });
@@ -58,6 +59,8 @@ const area = (id) => S.areas.find(a => a.id === id) || { nome: '—' };
 const areaDaTurma = (t) => curso(t.curso_id).area_id;
 const papelTexto = () => coord() ? 'Coordenação Geral' : (() => { const fs = S.membros.filter(m => m.perfil_id === S.eu.id); return fs.length ? fs.map(m => `${FUNCOES[m.funcao]} · ${area(m.area_id).nome}`).join(' | ') : 'Sem área definida'; })();
 const linkInscricao = (t) => new URL('inscricao.html?t=' + t.token, location.href.split('#')[0]).href;
+const linkAluno = (t, i) => new URL('inscricao.html?t=' + t.token + '&a=' + i.chave, location.href.split('#')[0]).href;
+const conduzo = (t) => gere(areaDaTurma(t)) || t.instrutor_id === S.eu.id || (!!t.auxiliar_id && t.auxiliar_id === S.eu.id);
 
 async function carregarTudo() {
   const [perfis, areas, cursos, membros, modelos] = await Promise.all([db.perfis(), db.areas(), db.cursos(), db.membros(), db.modelos()]);
@@ -74,6 +77,9 @@ const ICO = {
   anuncios: SVG('<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.8 6a8.5 8.5 0 0 1 0 12"/>'),
   equipe: SVG('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 4.9"/>'),
   config: SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>'),
+  editor: SVG('<path d="M4 19.5V5a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2Z"/><path d="M4 19.5A2 2 0 0 0 6 21h12v-3M9 8h6M9 11.5h4"/><path d="m14.5 14.5 4.8-4.8a1.4 1.4 0 0 1 2 2l-4.8 4.8-2.6.6Z"/>'),
+  relatorios: SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+  ro: SVG('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'),
   sol: SVG('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   lua: SVG('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>'),
   auto: SVG('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
@@ -100,6 +106,9 @@ const seletorTema = () => el('div', { class: 'tema', role: 'group', 'aria-label'
 const abrirMenu = (sim) => $('#shell').classList.toggle('aberto', sim);
 $('#b-menu').addEventListener('click', () => abrirMenu(true));
 $('#veu').addEventListener('click', () => abrirMenu(false));
+const DEV = { nome: 'Marreta | @J2Sgames', kick: 'https://kick.com/j2sgames', discord: 'J2Sgames' };
+const assinatura = () => el('div', { class: 'assinatura' }, 'Desenvolvido por ', el('b', { text: DEV.nome }), el('br'),
+  'Discord: ', el('b', { text: '@' + DEV.discord, title: 'Usuário no Discord' }), ' · ', el('a', { href: DEV.kick, target: '_blank', rel: 'noopener', text: 'Kick' }));
 const iniciais = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 
 function montarBarra() {
@@ -111,12 +120,15 @@ function montarBarra() {
   const gestao = coord() || souSupervisor();
   const menu = $('#menu'); menu.textContent = '';
   const item = (r, t, n) => el('a', { href: '#/' + r, 'data-r': r, onclick: () => abrirMenu(false) }, el('span', { html: ICO[r], style: { display: 'contents' } }), t, n ? el('span', { class: 'dot', text: String(n), title: `${n} aguardando aprovação` }) : null);
-  menu.append(el('span', { class: 'grupo', text: 'Operação' }), item('agenda', 'Agenda de cursos'), item('cursos', 'Cursos'), item('anuncios', 'Anúncios do Discord'));
-  if (gestao) menu.append(el('span', { class: 'grupo', text: 'Gestão' }), item('equipe', 'Equipe', pend), item('config', 'Configurações'));
+  menu.append(el('span', { class: 'grupo', text: 'Operação' }), item('agenda', 'Agenda de cursos'), item('cursos', 'Cursos'), item('anuncios', 'Anúncios do Discord'),
+    el('span', { class: 'grupo', text: 'Análise' }), item('relatorios', 'Relatórios'));
+  menu.append(el('span', { class: 'grupo', text: 'Ferramentas' }), gestao ? item('ro', 'Gerador de R.O.') : el('a', { href: 'ro.html', target: DEMO ? null : '_blank' }, el('span', { html: ICO.ro, style: { display: 'contents' } }), 'Gerador de R.O.'));
+  if (gestao) menu.append(el('span', { class: 'grupo', text: 'Gestão' }), item('editor', 'Editor de cursos'), item('equipe', 'Equipe', pend), item('config', 'Configurações'));
   const pe = $('#side-pe'); pe.textContent = '';
   pe.append(el('a', { class: 'eu', href: '#/perfil', onclick: () => abrirMenu(false) }, el('span', { class: 'av', text: iniciais(S.eu.nome) }), el('span', { style: { minWidth: '0' } }, el('b', { text: `${S.eu.patente} ${S.eu.nome}`.trim() }), el('span', { text: papelTexto() }))),
     seletorTema(),
-    el('button', { class: 'sair', type: 'button', html: ICO.sair + '<span>Sair</span>', onclick: async () => { await db.sair(); location.hash = ''; iniciar(); } }));
+    el('button', { class: 'sair', type: 'button', html: ICO.sair + '<span>Sair</span>', onclick: async () => { await db.sair(); location.hash = ''; iniciar(); } }),
+    assinatura());
   desenharTema();
 }
 function marcarNav(rota) { document.querySelectorAll('#menu a').forEach(a => a.setAttribute('aria-current', a.dataset.r === rota ? 'page' : 'false')); }
@@ -136,7 +148,9 @@ async function montarDemo() {
   s.addEventListener('change', () => { if (s.value) { db.entrarComo(s.value); S.eu = null; history.replaceState(null, '', '#/agenda'); iniciar(); } });
   const tok = db.tokenExemplo();
   bar.append(el('div', { class: 'demo-in' }, el('b', { text: 'DEMONSTRAÇÃO' }), el('span', { text: 'Dados de exemplo, só neste navegador. Ver como:' }), s,
-    tok ? el('a', { href: 'inscricao.html?t=' + tok, text: 'Abrir página de inscrição de exemplo' }) : null,
+    tok ? el('a', { href: 'inscricao.html?t=' + tok, text: 'Inscrição de exemplo' }) : null,
+    (() => { const a = db.alunoExemplo(); return a ? el('a', { href: `inscricao.html?t=${a.token}&a=${a.chave}`, text: 'Área do aluno (aula de agora)' }) : null; })(),
+    el('a', { href: 'ro.html', text: 'Gerador de R.O.' }),
     el('button', { class: 'btn ghost sm', type: 'button', text: 'Restaurar dados de exemplo', onclick: () => { db.restaurarDemo(); location.hash = ''; iniciar(); } })));
 }
 
@@ -164,9 +178,9 @@ function rotear() {
   const [caminho, qs] = (location.hash.slice(2) || 'agenda').split('?');
   const q = new URLSearchParams(qs || '');
   const [rota, id] = caminho.split('/');
-  marcarNav(rota);
+  marcarNav({ curso: (S.areas.some(a => gere(a.id)) ? 'editor' : 'cursos'), turma: 'agenda', programar: 'agenda' }[rota] || rota);
   const app = $('#app');
-  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, anuncios: telaAnuncios, equipe: telaEquipe, config: telaConfig, perfil: telaPerfil };
+  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, config: telaConfig, perfil: telaPerfil };
   // monta a tela fora da página e só troca se ainda for a navegação mais recente
   const seq = ++rotaSeq, box = el('div');
   Promise.resolve().then(() => (telas[rota] || telaAgenda)(box, id, q))
@@ -224,7 +238,7 @@ function telaLogin() {
     el('div', { class: 'porta-arte' }, el('div', { class: 'estrelas' }), el('div', {},
       el('img', { src: 'img/brasao-512.webp', alt: 'Brasão do Batalhão de Polícia Estadual', width: '300', height: '300' }),
       el('h1', { text: CFG.NOME || 'Plataforma BPE' }),
-      el('p', { text: 'Agenda de cursos, turmas, inscrições e avisos no Discord num só lugar, para toda a equipe de instrução.' }))),
+      el('p', { text: 'Agenda de cursos, turmas, inscrições e avisos no Discord num só lugar, para toda a equipe de instrução.' })), assinatura()),
     el('div', { class: 'porta-form' }, el('div', { class: 'stack' },
       el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, seletorTema()),
       el('div', { class: 'stack', style: { gap: '8px' } }, el('span', { class: 'eyebrow', text: 'Acesso da equipe' }), el('h1', { text: 'Entrar na plataforma' }),
@@ -479,7 +493,7 @@ async function telaTurma(app, id, q) {
 
   if (podeEditar && t.status === 'AGENDADA') {
     acoes.append(el('a', { class: 'btn ghost sm', href: '#/programar?id=' + t.id, text: 'Editar' }));
-    acoes.append(el('button', { class: 'btn ghost sm', type: 'button', text: 'Iniciar aula', onclick: () => toast('A aula (presença, conteúdo e avaliação) chega na próxima etapa.') }));
+    acoes.append(el('button', { class: 'btn sm', type: 'button', text: 'Iniciar aula', onclick: () => confirmar(painelInfo, 'Iniciar a aula agora? As inscrições pelo link se encerram e a lista de presença abre.', 'Iniciar aula', async () => { await db.salvarTurma({ id: t.id, status: 'EM_ANDAMENTO' }); toast('Aula iniciada'); rotear(); }) }));
     acoes.append(el('button', { class: 'btn danger sm', type: 'button', text: 'Cancelar turma', onclick: () => {
       const avisar = el('input', { type: 'checkbox', checked: 'checked' });
       const aviso = el('textarea', { rows: '3' }); aviso.value = `❌ **${c.nome}** de ${fmtData(ini)} às ${fmtHora(ini)} foi **cancelado**. Fique de olho no canal para a nova data.`;
@@ -489,8 +503,16 @@ async function telaTurma(app, id, q) {
       }, podePostar ? el('div', { class: 'stack', style: { gap: '6px' } }, el('label', { class: 'check' }, avisar, 'Avisar no canal do Discord'), aviso) : null);
     } }));
   }
-  if (podeEditar && ['AGENDADA', 'EM_ANDAMENTO'].includes(t.status) && ini < new Date()) acoes.append(el('button', { class: 'btn sm', type: 'button', text: 'Marcar como concluída', onclick: async () => { await db.salvarTurma({ id: t.id, status: 'CONCLUIDA' }); toast('Turma concluída'); rotear(); } }));
+  if (podeEditar && t.status === 'AGENDADA' && ini < new Date()) acoes.append(el('button', { class: 'btn sm', type: 'button', text: 'Marcar como concluída', onclick: async () => { await db.salvarTurma({ id: t.id, status: 'CONCLUIDA' }); toast('Turma concluída'); rotear(); } }));
   if (gere(a)) acoes.append(el('button', { class: 'btn danger sm', type: 'button', text: 'Excluir', onclick: () => confirmar(painelInfo, 'Excluir a turma e todas as inscrições dela? Isso não pode ser desfeito.', 'Sim, excluir', async () => { await db.excluirTurma(t.id); toast('Turma excluída'); location.hash = '#/agenda'; }) }));
+
+  if (['EM_ANDAMENTO', 'CONCLUIDA'].includes(t.status)) {
+    const aula = await painelAula(t, { podeEditar, podePostar });
+    app.append(el('div', { class: 'tgrid' }, painelInfo, aula.resumo));
+    app.append(el('div', { style: { marginTop: '18px' } }, aula.box));
+    app._limpar = db.assinar(t.id, () => aula.recarregar());
+    return;
+  }
 
   // inscritos (tempo real)
   const tb = el('tbody'), ao = el('span', { class: 'live', text: 'ao vivo' });
@@ -543,6 +565,694 @@ async function telaTurma(app, id, q) {
   if (q.get('novo')) return () => anuncioBox.scrollIntoView({ block: 'start' });
 }
 
+/* ================================================================ aula */
+async function painelAula(t, { podeEditar, podePostar }) {
+  const c = curso(t.curso_id), conduz = conduzo(t), aberta = t.status === 'EM_ANDAMENTO';
+  const [criterios, questoes] = await Promise.all([db.criterios(t.curso_id), db.questoes(t.curso_id)]);
+  const ativos = criterios.filter(x => x.ativo), temQuestoes = questoes.some(q => q.ativa);
+  let lista = [], provas = [], avals = [], verDesist = false;
+  const resumo = el('div', { class: 'panel stack' });
+  const tb = el('tbody'), thead = el('thead');
+  const tools = el('div', { class: 'aula-tools' });
+  const box = el('div', { class: 'panel stack' },
+    el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('div', { class: 'stack', style: { gap: '2px' } }, el('h2', { text: aberta ? 'Aula em andamento' : 'Resultado da turma' }),
+      el('span', { class: 'small muted', text: aberta ? 'Confirme quem está presente e libere o conteúdo e a avaliação. A lista atualiza sozinha.' : 'Aula concluída. Você ainda pode lançar avaliações práticas e ajustar presenças.' })), el('span', { class: 'live', text: 'ao vivo' })),
+    conduz ? tools : null,
+    el('div', { class: 'tbl-wrap' }, el('table', { class: 'aula' }, thead, tb)));
+
+  const sit = (i) => situacaoAluno({ inscricao: i, provas, avaliacoes: avals, criterios, temQuestoes });
+  const visiveis = () => lista.filter(i => verDesist || i.confirmado || i.presente);
+  const presentes = () => lista.filter(i => i.presente);
+  const salvar = async (fn, ok) => { try { await fn(); if (ok) toast(ok); await recarregar(); } catch (e) { toast(msg(e)); } };
+
+  function desenharTools() {
+    tools.textContent = '';
+    const pres = presentes();
+    const liberadasProva = pres.filter(i => i.prova_liberada);
+    if (aberta) {
+      tools.append(
+        el('button', { class: 'btn ghost sm', type: 'button', text: 'Todos os confirmados presentes', onclick: () => salvar(() => db.ajustarVarias(lista.filter(i => i.confirmado && !i.presente).map(i => i.id), { presente: true }), 'Presença marcada') }),
+        el('button', { class: 'btn sm', type: 'button', text: 'Liberar conteúdo aos presentes', disabled: !pres.length, onclick: () => salvar(() => db.ajustarVarias(pres.filter(i => !i.conteudo_liberado).map(i => i.id), { conteudo_liberado: true }), 'Conteúdo liberado') }),
+        temQuestoes ? el('button', { class: 'btn acc sm', type: 'button', text: 'Liberar avaliação aos presentes', disabled: !pres.length, onclick: () => {
+          const ids = pres.filter(i => !i.prova_liberada && sit(i).tentativasFeitas < i.tentativas).map(i => i.id);
+          if (!ids.length) return toast('Todos os presentes já fizeram ou estão com a avaliação liberada.');
+          salvar(() => db.ajustarVarias(ids, { prova_liberada: true }), `Avaliação liberada para ${ids.length}`);
+        } }) : null,
+        liberadasProva.length ? el('button', { class: 'btn ghost sm', type: 'button', text: `Trancar avaliação (${liberadasProva.length})`, onclick: () => salvar(() => db.ajustarVarias(liberadasProva.map(i => i.id), { prova_liberada: false }), 'Avaliação trancada') }) : null);
+    }
+    tools.append(el('button', { class: 'btn ghost sm', type: 'button', text: '+ Incluir aluno presente', onclick: incluirAluno }),
+      el('label', { class: 'check', style: { fontSize: '.84rem', marginLeft: 'auto' } }, el('input', { type: 'checkbox', checked: verDesist ? 'checked' : null, onchange: (e) => { verDesist = e.target.checked; desenharTabela(); } }), 'Mostrar quem desistiu'));
+  }
+
+  function desenharResumo() {
+    const pres = presentes(), s = pres.map(sit);
+    const enviadas = pres.filter(i => provas.some(p => p.inscricao_id === i.id)).length;
+    const aprov = s.filter(x => x.final === 'APROVADO').length, reprov = s.filter(x => x.final === 'REPROVADO').length;
+    const notas = s.filter(x => x.ultima).map(x => Number(x.ultima.nota));
+    const media = notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null;
+    resumo.textContent = '';
+    resumo.append(el('h2', { text: 'Resumo' }),
+      el('div', { class: 'kpis', style: { gridTemplateColumns: 'repeat(2, minmax(0,1fr))' } },
+        kpi('Presentes', `${pres.length}/${lista.filter(i => i.confirmado || i.presente).length}`),
+        kpi('Avaliações enviadas', temQuestoes ? `${enviadas}/${pres.length}` : '—'),
+        kpi('Aprovados', aprov), kpi('Média teórica', media === null ? '—' : fmtNota(media))),
+      ...[reprov ? el('p', { class: 'small muted', text: `${reprov} reprovado${reprov > 1 ? 's' : ''} até agora. Você pode liberar nova tentativa pelo menu ⋯ do aluno.` }) : null].filter(Boolean),
+      el('p', { class: 'small muted', text: `Nota mínima do curso: ${fmtNota(c.nota_minima ?? 7)} · ${temQuestoes ? questoes.filter(q => q.ativa).length + ' questões' : 'sem avaliação teórica'} · ${ativos.length ? ativos.length + ' critério(s) prático(s)' : 'sem avaliação prática'}` }));
+    const rodape = el('div', { class: 'row' });
+    rodape.append(el('button', { class: 'btn ghost sm', type: 'button', text: 'Copiar resultado', onclick: () => copiar(textoResultado()) }));
+    if (podePostar) rodape.append(el('button', { class: 'btn ghost sm', type: 'button', text: 'Postar resultado no Discord', onclick: postarResultado }));
+    if (aberta && podeEditar) rodape.append(el('button', { class: 'btn acc sm', type: 'button', text: 'Concluir aula', onclick: () => confirmar(resumo, 'Concluir a aula? As avaliações que ainda estiverem abertas serão trancadas.', 'Concluir', async () => {
+      await db.ajustarVarias(lista.filter(i => i.prova_liberada).map(i => i.id), { prova_liberada: false });
+      await db.salvarTurma({ id: t.id, status: 'CONCLUIDA' }); toast('Aula concluída'); rotear();
+    }) }));
+    resumo.append(rodape);
+  }
+
+  function textoResultado() {
+    const pres = presentes().map(i => [i, sit(i)]);
+    const grupo = (f, tit) => { const l = pres.filter(([, x]) => x.final === f); return l.length ? `**${tit}**\n` + l.map(([i, x]) => `- ${i.patente} ${i.nome}${x.ultima ? ` · ${fmtNota(x.ultima.nota)}` : ''}`).join('\n') + '\n' : ''; };
+    return `# 📋 Resultado · ${c.nome}\n-# ${fmtData(new Date(t.inicio))} · ${nomeP(t.instrutor_id)}\n\n` + grupo('APROVADO', '✅ Aprovados') + grupo('REPROVADO', '❌ Reprovados') + grupo('EM ANDAMENTO', '⏳ Em andamento') + grupo('PRESENTE', '🟢 Presentes');
+  }
+  function postarResultado() {
+    const ta = el('textarea', { rows: '12' }); ta.value = textoResultado().replace(/ · \d+,\d/g, '');
+    const err = el('div', { class: 'err' });
+    abrirSheet(el('h2', { text: 'Postar resultado no Discord' }), el('p', { class: 'small muted', text: 'Confira antes de postar. As notas foram retiradas do texto; inclua só se quiser.' }), ta, err,
+      el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Postar', onclick: async () => { try { await db.postarDiscord(t.id, ta.value, 'RESULTADO'); fecharSheet(); toast('Resultado postado'); } catch (e) { err.textContent = msg(e); } } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+  }
+
+  function desenharTabela() {
+    thead.textContent = ''; tb.textContent = '';
+    thead.append(el('tr', {}, ['Presente', 'Aluno', 'Conteúdo', temQuestoes ? 'Avaliação teórica' : null, ativos.length ? 'Avaliação prática' : null, 'Situação', ''].filter(x => x !== null).map(h => el('th', { text: h }))));
+    const vis = visiveis();
+    if (!vis.length) { tb.append(el('tr', {}, el('td', { colspan: '7', class: 'empty', text: 'Ninguém na lista. Use "+ Incluir aluno presente" para quem chegou sem inscrição.' }))); return; }
+    vis.forEach(i => {
+      const x = sit(i), feitas = x.tentativasFeitas, pode = conduz;
+      const sw = (on, dis, fn, rot) => el('button', { class: 'sw', type: 'button', role: 'switch', 'aria-checked': String(!!on), 'aria-label': rot, disabled: dis || !pode ? 'disabled' : null, onclick: fn });
+      let prova = null;
+      if (temQuestoes) {
+        const btnNota = x.ultima ? el('button', { class: 'lnkbtn', type: 'button', text: `${fmtNota(x.ultima.nota)} · ${x.ultima.acertos}/${x.ultima.total}`, title: 'Ver respostas', onclick: () => verProvas(i) }) : null;
+        if (i.prova_liberada) prova = el('div', { class: 'row', style: { gap: '6px' } }, el('span', { class: 'pill p-info', text: feitas ? `Liberada (${feitas + 1}ª)` : 'Liberada' }), btnNota);
+        else if (x.ultima) prova = el('div', { class: 'row', style: { gap: '6px' } }, el('span', { class: 'pill ' + SIT_PILL[x.ultima.situacao], text: SIT_TXT[x.ultima.situacao] }), btnNota);
+        else prova = pode && i.presente && aberta ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Liberar', onclick: () => salvar(() => db.ajustarInscricao(i.id, { prova_liberada: true })) }) : el('span', { class: 'muted small', text: i.presente ? 'Bloqueada' : '—' });
+      }
+      const pratica = ativos.length ? el('div', { class: 'pchips' }, ativos.map(cr => { const r = x.porCrit[cr.id]; return el('button', { class: 'pchip' + (r ? (r.situacao === 'APROVADO' ? ' ok' : ' bad') : ''), type: 'button', disabled: !pode || !i.presente ? 'disabled' : null, title: pode ? 'Avaliar' : '', onclick: () => avaliar(i, cr) }, cr.nome, el('b', { text: r ? fmtNota(r.nota) : '—' })); })) : null;
+      const menu = pode ? menuAluno(i, x) : null;
+      tb.append(el('tr', { class: i.presente ? '' : 'ausente' },
+        el('td', {}, sw(i.presente, false, () => salvar(() => db.ajustarInscricao(i.id, { presente: !i.presente })), 'Presente')),
+        el('td', { class: 'al' }, el('b', { text: `${i.patente} ${i.nome}` }), el('span', { text: `Passaporte ${i.passaporte}${i.origem === 'MANUAL' ? ' · incluído na aula' : ''}${!i.confirmado ? ' · desistiu' : ''}` })),
+        el('td', {}, sw(i.conteudo_liberado, !i.presente, () => salvar(() => db.ajustarInscricao(i.id, { conteudo_liberado: !i.conteudo_liberado })), 'Conteúdo liberado')),
+        temQuestoes ? el('td', {}, prova) : null, ativos.length ? el('td', {}, pratica) : null,
+        el('td', {}, el('span', { class: 'pill ' + SIT_PILL[x.final], text: SIT_TXT[x.final] })),
+        el('td', {}, menu)));
+    });
+  }
+
+  function menuAluno(i, x) {
+    const wrap = el('div', { class: 'menu-al' });
+    const fechar = () => { const d = wrap.querySelector(':scope > div'); if (d) d.remove(); document.removeEventListener('click', fora); };
+    const fora = (e) => { if (!wrap.contains(e.target)) fechar(); };
+    const it = (txt, fn, cls) => el('button', { type: 'button', class: cls || null, text: txt, onclick: () => { fechar(); fn(); } });
+    wrap.append(el('button', { class: 'btn ghost sm', type: 'button', text: '⋯', 'aria-label': 'Mais ações', onclick: (e) => {
+      e.stopPropagation(); if (wrap.querySelector(':scope > div')) return fechar();
+      const d = el('div', {},
+        it('Copiar link pessoal do aluno', () => { copiar(linkAluno(t, i)); }),
+        temQuestoes && x.tentativasFeitas >= i.tentativas && i.presente ? it('Liberar nova tentativa da avaliação', () => salvar(() => db.ajustarInscricao(i.id, { tentativas: i.tentativas + 1, prova_liberada: true }), 'Nova tentativa liberada')) : null,
+        x.ultima ? it('Ver respostas da avaliação', () => verProvas(i)) : null,
+        i.origem === 'MANUAL' && gere(areaDaTurma(t)) ? it('Remover da lista', () => salvar(() => db.excluirInscricao(i.id), 'Removido'), 'perigo') : null);
+      wrap.append(d); setTimeout(() => document.addEventListener('click', fora));
+    } }));
+    return wrap;
+  }
+
+  function incluirAluno() {
+    const pat = el('select', {}, opt('', 'Selecione'), PATENTES.map(p => opt(p, p)));
+    const nome = el('input', { type: 'text', maxlength: '60' }), pass = el('input', { type: 'text', maxlength: '12', inputmode: 'numeric' });
+    const err = el('div', { class: 'err' });
+    abrirSheet(el('h2', { text: 'Incluir aluno presente' }), el('p', { class: 'small muted', text: 'Para quem chegou sem ter se inscrito pelo link. Ele entra como presente; depois copie o link pessoal dele no menu ⋯ para ele acessar o conteúdo e a avaliação.' }),
+      el('div', { class: 'grid2' }, campo('Patente', pat), campo('Passaporte', pass)), campo('Nome no jogo', nome), err,
+      el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Incluir', onclick: async () => {
+        err.textContent = ''; if (!pat.value || !nome.value.trim() || !pass.value.trim()) return (err.textContent = 'Preencha patente, passaporte e nome.');
+        try { const n = await db.incluirAluno(t.id, { patente: pat.value, nome: nome.value, passaporte: pass.value }); fecharSheet(); await recarregar(); copiar(linkAluno(t, n)); toast('Aluno incluído. Link pessoal copiado.'); } catch (e) { err.textContent = msg(e); }
+      } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+  }
+
+  function verProvas(i) {
+    const pv = provas.filter(p => p.inscricao_id === i.id).sort((a, b) => b.tentativa - a.tentativa);
+    abrirSheet(el('h2', { text: `Avaliação teórica · ${i.patente} ${i.nome}` }),
+      ...pv.map(p => el('div', { class: 'stack' },
+        el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('h3', { text: `${p.tentativa}ª tentativa · nota ${fmtNota(p.nota)} (${p.acertos}/${p.total})` }), el('span', { class: 'pill ' + SIT_PILL[p.situacao], text: SIT_TXT[p.situacao] })),
+        el('span', { class: 'small muted', text: 'Enviada em ' + new Date(p.enviado_em).toLocaleString('pt-BR') }),
+        el('div', { class: 'det-q' }, (p.detalhe || []).map(d => el('div', { class: d.ok ? '' : 'x' }, el('b', { text: `${d.n}. ${d.pergunta}` }),
+          el('small', { text: `Marcou: ${d.marcada}` }), d.ok ? null : el('small', { text: `Correta: ${d.correta}` })))))),
+      el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: 'Fechar', onclick: fecharSheet })));
+  }
+
+  function avaliar(i, cr) {
+    const regs = avals.filter(a => a.inscricao_id === i.id && a.criterio_id === cr.id).sort((a, b) => a.tentativa - b.tentativa);
+    const ult = regs[regs.length - 1];
+    let tentativa = ult ? ult.tentativa : 1;
+    const reg = ult ? JSON.parse(JSON.stringify(ult.registro || {})) : {};
+    const cfg = cr.config || {};
+    const viva = el('div', { class: 'nota-viva' }), corpo = el('div', { class: 'stack' }), err = el('div', { class: 'err' });
+    const obs = el('textarea', { rows: '2', placeholder: 'Observações (opcional)' }); obs.value = reg.obs || '';
+    const atual = () => calcPratica(cr, reg);
+    const pintar = () => { const r = atual(); viva.textContent = ''; viva.append(...[el('b', { text: fmtNota(r.nota) }), el('span', { class: 'pill ' + SIT_PILL[r.situacao], text: SIT_TXT[r.situacao] }), r.elim ? el('span', { class: 'small', style: { color: 'var(--bad)' }, text: 'Item eliminatório não cumprido' }) : null, el('span', { class: 'small muted', text: `mínimo ${fmtNota(cr.nota_minima)}` })].filter(Boolean)); };
+    if (cr.tipo === 'repeticao') {
+      reg.grade = reg.grade || [];
+      const res = cfg.resultados || [], itens = Number(cfg.itens) || 0, ch = Number(cfg.chances) || 1;
+      const tbody = el('tbody');
+      for (let k = 0; k < itens; k++) {
+        reg.grade[k] = reg.grade[k] || [];
+        tbody.append(el('tr', {}, el('td', { text: `${cfg.rotuloItem || 'Item'} ${k + 1}` }), Array.from({ length: ch }, (_, j) => {
+          const s = el('select', { 'aria-label': `${cfg.rotuloItem || 'Item'} ${k + 1}, chance ${j + 1}`, onchange: (e) => { reg.grade[k][j] = e.target.value === '' ? null : Number(e.target.value); pintar(); } }, opt('', '—'), res.map((r, ri) => opt(String(ri), `${r.rotulo} (${r.pct}%)`, reg.grade[k][j] === ri)));
+          return el('td', {}, s);
+        })));
+      }
+      corpo.append(el('p', { class: 'small muted', text: `Vale o melhor resultado de cada ${(cfg.rotuloItem || 'item').toLowerCase()}, com desconto de ${cfg.desconto || 0}% por chance extra usada.` }),
+        el('div', { class: 'grade' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', { text: '' }), Array.from({ length: ch }, (_, j) => el('th', { text: `${j + 1}ª chance` })))), tbody)));
+    } else {
+      reg.marcados = reg.marcados || [];
+      corpo.append(el('div', { class: 'stack', style: { gap: '8px' } }, (cfg.criterios || []).map((it, k) => el('label', { class: 'check' },
+        el('input', { type: 'checkbox', checked: reg.marcados[k] ? 'checked' : null, onchange: (e) => { reg.marcados[k] = e.target.checked; pintar(); } }),
+        el('span', {}, it.rotulo, el('span', { class: 'small muted', text: ` · ${it.pontos} pt${it.pontos > 1 ? 's' : ''}` }), it.elim ? el('span', { class: 'pill p-bad', style: { marginLeft: '6px' }, text: 'eliminatório' }) : null)))));
+    }
+    const tentTxt = el('span', { class: 'small muted' });
+    const pintaTent = () => { tentTxt.textContent = `${tentativa}ª tentativa${ult && tentativa === ult.tentativa ? ` · lançada por ${nomeP(ult.avaliador_id)} em ${new Date(ult.criado_em).toLocaleString('pt-BR')}` : ''}`; };
+    pintaTent(); pintar();
+    abrirSheet(el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Avaliação prática' }), el('h2', { text: `${cr.nome} · ${i.patente} ${i.nome}` }), tentTxt),
+      cr.instrucoes ? el('div', { class: 'note n-info' }, el('b', { text: 'Instruções' }), el('span', { text: cr.instrucoes })) : null,
+      corpo, obs, viva, err,
+      el('div', { class: 'row' },
+        el('button', { class: 'btn acc', type: 'button', text: 'Salvar avaliação', onclick: async () => {
+          const r = atual(); reg.obs = obs.value.trim();
+          try { await db.salvarAvaliacao({ inscricao_id: i.id, turma_id: t.id, criterio_id: cr.id, tentativa, nota: r.nota, situacao: r.situacao, eliminado: r.elim, registro: reg }); fecharSheet(); toast('Avaliação salva'); recarregar(); } catch (e) { err.textContent = msg(e); }
+        } }),
+        ult && ult.situacao === 'REPROVADO' && tentativa === ult.tentativa ? el('button', { class: 'btn ghost', type: 'button', text: 'Lançar como nova tentativa', onclick: (e) => { tentativa = ult.tentativa + 1; pintaTent(); e.target.remove(); } }) : null,
+        el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+  }
+
+  async function recarregar() {
+    [lista, provas, avals] = await Promise.all([db.inscricoes(t.id), db.provas([t.id]), db.avaliacoes([t.id])]);
+    desenharTools(); desenharResumo(); desenharTabela();
+  }
+  await recarregar();
+  return { box, resumo, recarregar };
+}
+
+/* ----------------------------------------------- barra do editor de material */
+const PREFIXOS_MAT = /^(ALERTA|ATEN[ÇC][ÃA]O|DICA|R[ÁA]DIO|C[ÓO]DIGO|TABELA|FONTE|IMAGEM|V[ÍI]DEO)\s*:\s*|^##\s+|^-\s+/i;
+function prefixarLinhas(ta, pre) {
+  const v = ta.value, s = ta.selectionStart, e = ta.selectionEnd;
+  const ini = v.lastIndexOf('\n', s - 1) + 1, fim = v.indexOf('\n', e) < 0 ? v.length : v.indexOf('\n', e);
+  const bloco = v.slice(ini, fim).split('\n').map(l => { const limpo = l.replace(PREFIXOS_MAT, ''); return l.trim() && l.startsWith(pre) ? limpo : pre + limpo; }).join('\n');
+  ta.value = v.slice(0, ini) + bloco + v.slice(fim); ta.focus(); ta.setSelectionRange(ini + bloco.length, ini + bloco.length); ta.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function inserirLinha(ta, linha) {
+  const v = ta.value, s = ta.selectionEnd, ini = v.lastIndexOf('\n', s - 1) + 1, fim = v.indexOf('\n', s) < 0 ? v.length : v.indexOf('\n', s);
+  const atual = v.slice(ini, fim).trim();
+  const antes = atual ? v.slice(0, fim) + '\n' : v.slice(0, ini), depois = atual ? v.slice(fim) : v.slice(fim);
+  ta.value = antes + linha + depois; const pos = antes.length + linha.length; ta.focus(); ta.setSelectionRange(pos, pos); ta.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function barraMaterial(ta, cursoId) {
+  const estado = el('span', { class: 'subindo' });
+  const arquivo = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', hidden: true, multiple: true });
+  const subir = async (files) => {
+    for (const f of files) {
+      if (!/^image\//.test(f.type)) continue;
+      estado.textContent = 'Enviando imagem…';
+      try { const url = await db.enviarImagem(cursoId, f); inserirLinha(ta, `IMAGEM: ${url} | ${(f.name || '').replace(/\.[a-z0-9]+$/i, '').replace(/^image$/i, '') || 'legenda'}`); estado.textContent = ''; toast('Imagem incluída'); }
+      catch (e) { estado.textContent = ''; toast(msg(e)); }
+    }
+  };
+  arquivo.addEventListener('change', () => { subir([...arquivo.files]); arquivo.value = ''; });
+  ta.addEventListener('paste', (e) => { const fs = [...(e.clipboardData?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); subir(fs); } });
+  ta.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) e.preventDefault(); });
+  ta.addEventListener('drop', (e) => { const fs = [...(e.dataTransfer?.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) { e.preventDefault(); subir(fs); } });
+  const urlIn = el('input', { type: 'url', placeholder: 'Cole o link do YouTube (ou de um vídeo .mp4)' }), legIn = el('input', { type: 'text', placeholder: 'Legenda (opcional)', style: { maxWidth: '220px' } });
+  const formVideo = el('div', { class: 'mini-form', hidden: true }, urlIn, legIn,
+    el('button', { class: 'btn sm', type: 'button', text: 'Inserir vídeo', onclick: () => { const u = urlIn.value.trim(); if (!/^https?:\/\//i.test(u)) return toast('Cole um link que comece com https://'); inserirLinha(ta, `VÍDEO: ${u}${legIn.value.trim() ? ' | ' + legIn.value.trim() : ''}`); urlIn.value = legIn.value = ''; formVideo.hidden = true; } }),
+    el('button', { class: 'btn ghost sm', type: 'button', text: 'Cancelar', onclick: () => { formVideo.hidden = true; } }));
+  const b = (t, d, fn, cls) => el('button', { type: 'button', class: cls || null, title: d, 'aria-label': d, text: t, onclick: fn });
+  const sep = () => el('span', { class: 'sep' });
+  const barra = el('div', { class: 'tools-mat', role: 'toolbar', 'aria-label': 'Formatação do material' },
+    b('B', 'Negrito', () => aplicar(ta, { w: ['**', '**'] })), b('10-80', 'Destaque de código', () => aplicar(ta, { w: ['`', '`'] })), b('⌨ Tecla', 'Tecla (ex.: SHIFT)', () => aplicar(ta, { w: ['[[', ']]'] })),
+    sep(), b('Subtítulo', 'Subtítulo', () => prefixarLinhas(ta, '## ')), b('• Lista', 'Item de lista', () => prefixarLinhas(ta, '- ')),
+    sep(), b('Alerta', 'Caixa vermelha (ALERTA: Título | texto)', () => prefixarLinhas(ta, 'ALERTA: '), 't-alerta'), b('Atenção', 'Caixa amarela', () => prefixarLinhas(ta, 'ATENÇÃO: '), 't-atencao'), b('Dica', 'Caixa azul', () => prefixarLinhas(ta, 'DICA: '), 't-dica'),
+    b('📻 Rádio', 'Exemplo de modulação', () => prefixarLinhas(ta, 'RÁDIO: ')),
+    sep(), b('Código 10', 'Linha da tabela de códigos', () => inserirLinha(ta, 'CÓDIGO: 10-00 = significado')), b('Tabela', 'Linha de tabela com duas colunas', () => inserirLinha(ta, 'TABELA: esquerda = direita')), b('Fonte', 'Nota no rodapé', () => prefixarLinhas(ta, 'FONTE: ')),
+    sep(), b('🖼 Imagem', 'Enviar imagem do computador (também dá para colar com Ctrl+V ou arrastar)', () => arquivo.click()), b('▶ Vídeo', 'Vídeo do YouTube', () => { formVideo.hidden = !formVideo.hidden; if (!formVideo.hidden) urlIn.focus(); }),
+    arquivo, estado);
+  return el('div', { class: 'stack', style: { gap: '6px' } }, barra, formVideo);
+}
+
+/* --------------------------------------------------------- histórico */
+const TIPO_V = { CURSO: 'Dados do curso', MATERIAL: 'Tópico do material', QUESTAO: 'Questão', CRITERIO: 'Critério prático' };
+const ACAO_V = { CRIOU: ['p-ok', 'Criou'], ALTEROU: ['p-info', 'Alterou'], EXCLUIU: ['p-bad', 'Excluiu'] };
+const tituloV = (v) => { const x = v.depois || v.antes || {}; return semMarcas(x.titulo || x.pergunta || x.nome || '—'); };
+function textoV(tipo, x) {
+  if (!x) return '(não existia)';
+  if (tipo === 'MATERIAL') return `${x.titulo}\n${x.ativo ? '' : '[oculto]\n'}\n${x.conteudo}`;
+  if (tipo === 'QUESTAO') return `${x.topico ? '[' + x.topico + ']\n' : ''}${x.pergunta}\n\n${(x.opcoes || []).map((o, k) => `${k === x.correta ? '✓' : '·'} ${o}`).join('\n')}${x.ativa ? '' : '\n\n[inativa]'}`;
+  if (tipo === 'CRITERIO') return `${x.nome} · ${x.tipo} · mínimo ${x.nota_minima}${x.ativo ? '' : ' · desativado'}\n${x.instrucoes || ''}\n\n${JSON.stringify(x.config, null, 1)}`;
+  return `Nome: ${x.nome}\nSigla: ${x.sigla}\nNota mínima: ${x.nota_minima}\nAluno vê a nota: ${x.mostrar_nota ? 'sim' : 'não'}\nDuração: ${x.duracao_min} min · Vagas: ${x.vagas_padrao}\nAtivo: ${x.ativo ? 'sim' : 'não'}\n\n${x.descricao}`;
+}
+async function restaurarV(v) {
+  const x = { ...v.antes }; delete x.atualizado_em; delete x.criado_em;
+  if (v.tipo === 'MATERIAL') await db.salvarMaterial(x);
+  else if (v.tipo === 'QUESTAO') await db.salvarQuestao(x);
+  else if (v.tipo === 'CRITERIO') await db.salvarCriterio(x);
+  else { const { id, area_id, nome, sigla, descricao, duracao_min, vagas_padrao, cor, ativo, nota_minima, mostrar_nota } = x; await db.salvarCurso({ id, area_id, nome, sigla, descricao, duracao_min, vagas_padrao, cor, ativo, nota_minima, mostrar_nota }); S.cursos = await db.cursos(); }
+}
+async function desfazerCriacao(v) {
+  if (v.tipo === 'MATERIAL') await db.excluirMaterial(v.item_id); else if (v.tipo === 'QUESTAO') await db.excluirQuestao(v.item_id); else if (v.tipo === 'CRITERIO') await db.excluirCriterio(v.item_id);
+}
+async function abaHistorico(app, c) {
+  const vs = await db.versoes(c.id);
+  app.append(el('p', { class: 'small muted', style: { marginBottom: '12px' }, text: 'Cada alteração no material, nas questões, nos critérios e nos dados do curso fica registrada aqui. Restaurar também entra no histórico, então dá para desfazer.' }));
+  if (!vs.length) { app.append(el('div', { class: 'empty panel', text: 'Nenhuma alteração registrada ainda.' })); return; }
+  app.append(el('div', { class: 'hist' }, vs.map(v => {
+    const [cls, txt] = ACAO_V[v.acao];
+    const acoes = el('div', { class: 'row', style: { gap: '6px' } },
+      el('button', { class: 'btn ghost sm', type: 'button', text: 'Ver', onclick: () => verVersao(v) }),
+      v.acao !== 'CRIOU' ? el('button', { class: 'btn ghost sm', type: 'button', text: v.acao === 'EXCLUIU' ? 'Restaurar' : 'Voltar a como estava', onclick: (e) => confirmar(e.target.closest('.hist-item'), v.acao === 'EXCLUIU' ? 'Restaurar o item excluído?' : 'Voltar este item para como estava antes desta alteração?', 'Sim', async () => { await restaurarV(v); toast('Restaurado'); rotear(); }) }) : null,
+      v.acao === 'CRIOU' && v.tipo !== 'CURSO' ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Desfazer', onclick: (e) => confirmar(e.target.closest('.hist-item'), 'Excluir o item criado nesta alteração?', 'Sim, excluir', async () => { await desfazerCriacao(v); toast('Desfeito'); rotear(); }) }) : null);
+    return el('div', { class: 'hist-item' }, el('time', { text: new Date(v.quando).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) }),
+      el('div', { class: 't' }, el('b', { text: tituloV(v) }), el('span', {}, el('span', { class: 'pill ' + cls, text: txt, style: { marginRight: '6px' } }), `${TIPO_V[v.tipo]} · por ${v.autor_id ? nomeP(v.autor_id) : 'sistema'}`)), acoes);
+  })));
+}
+function verVersao(v) {
+  abrirSheet(el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `${TIPO_V[v.tipo]} · ${ACAO_V[v.acao][1]}` }), el('h2', { text: tituloV(v) }),
+    el('span', { class: 'small muted', text: `${new Date(v.quando).toLocaleString('pt-BR')} · ${v.autor_id ? nomeP(v.autor_id) : 'sistema'}` })),
+    el('div', { class: 'comparar' }, el('div', { class: 'antes stack', style: { gap: '6px' } }, el('span', { class: 'eyebrow', text: 'Antes' }), el('pre', { text: textoV(v.tipo, v.antes) })),
+      el('div', { class: 'depois stack', style: { gap: '6px' } }, el('span', { class: 'eyebrow', text: 'Depois' }), el('pre', { text: textoV(v.tipo, v.depois) }))),
+    el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: 'Fechar', onclick: fecharSheet })));
+  $('#sheet-in').classList.add('largo');
+}
+
+/* --------------------------------------------------------- duplicar */
+function duplicarCurso(c) {
+  const areas = S.areas.filter(a => gere(a.id));
+  const nome = el('input', { type: 'text', maxlength: '80', value: `${c.nome} (cópia)` }), sigla = el('input', { type: 'text', maxlength: '10', value: c.sigla });
+  const ar = el('select', {}, areas.map(a => opt(a.id, a.nome, a.id === c.area_id)));
+  const err = el('div', { class: 'err' });
+  abrirSheet(el('h2', { text: 'Duplicar curso' }), el('p', { class: 'small muted', text: `Cria um curso novo com todo o material, as questões e os critérios práticos de "${c.nome}". As turmas e os resultados não são copiados.` }),
+    el('div', { class: 'grid2' }, campo('Nome do novo curso', nome), campo('Sigla', sigla)), campo('Área', ar), err,
+    el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Duplicar', onclick: async (e) => {
+      err.textContent = ''; e.target.disabled = true;
+      try { const id = await db.duplicarCurso(c.id, ar.value, nome.value.trim(), sigla.value.trim()); S.cursos = await db.cursos(); fecharSheet(); toast('Curso duplicado'); location.hash = '#/curso/' + id; }
+      catch (x) { err.textContent = msg(x); e.target.disabled = false; }
+    } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+}
+
+/* --------------------------------------------------- importar do Word */
+let mammothPronto = null;
+const carregarMammoth = () => (mammothPronto = mammothPronto || new Promise((ok, falha) => {
+  if (window.mammoth) return ok(window.mammoth);
+  const s = el('script', { src: 'js/vendor/mammoth.browser.min.js' }); s.onload = () => ok(window.mammoth); s.onerror = () => { mammothPronto = null; falha(new Error('Não foi possível carregar o leitor de Word.')); }; document.head.append(s);
+}));
+/** HTML do Word → tópicos no formato do material. Títulos 1 e 2 viram tópicos; título 3 em diante vira subtítulo. */
+function htmlParaTopicos(html, nomeArquivo) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const topicos = []; let atual = null;
+  const novo = (titulo) => { atual = { titulo: titulo.trim().slice(0, 120), linhas: [] }; topicos.push(atual); };
+  const linha = (t) => { if (!atual) novo(''); atual.linhas.push(t); };
+  const inl = (n) => [...n.childNodes].map(x => x.nodeType === 3 ? x.textContent : x.nodeName === 'STRONG' || x.nodeName === 'B' ? (x.textContent.trim() ? `**${x.textContent.trim()}** ` : '') : x.nodeName === 'IMG' ? '' : x.nodeName === 'A' ? `${x.textContent}${x.getAttribute('href') && !x.textContent.includes(x.getAttribute('href')) ? ' (' + x.getAttribute('href') + ')' : ''}` : x.nodeName === 'BR' ? ' ' : inl(x)).join('').replace(/\s+/g, ' ').replace(/\*\* ([.,;:!?])/g, '**$1').trim();
+  const imgs = (n) => [...n.querySelectorAll('img')].forEach(i => i.getAttribute('src') && linha(`IMAGEM: ${i.getAttribute('src')}${i.getAttribute('alt') ? ' | ' + i.getAttribute('alt') : ''}`));
+  const lista = (ul) => [...ul.children].forEach(li => { const sub = [...li.children].filter(x => /^(UL|OL)$/.test(x.nodeName)); const clone = li.cloneNode(true); clone.querySelectorAll('ul,ol').forEach(x => x.remove()); const t = inl(clone); if (t) linha('- ' + t); imgs(clone); sub.forEach(lista); });
+  [...doc.body.children].forEach(n => {
+    const tag = n.nodeName;
+    if (/^H[12]$/.test(tag)) { if (n.textContent.trim()) novo(n.textContent); return; }
+    if (/^H[3-6]$/.test(tag)) { if (n.textContent.trim()) linha('## ' + n.textContent.trim()); return; }
+    if (tag === 'UL' || tag === 'OL') { lista(n); return; }
+    if (tag === 'TABLE') { [...n.querySelectorAll('tr')].forEach(tr => { const c = [...tr.children].map(td => inl(td)); if (c.some(Boolean)) linha(`TABELA: ${c[0] || ''} = ${c.slice(1).join(' · ')}`); }); return; }
+    const t = inl(n); if (t) linha(t); imgs(n);
+  });
+  topicos.forEach(tp => {
+    if (!tp.titulo) { const p = tp.linhas[0]; if (p && p.length <= 80 && !/^[-A-ZÁ#]+:/.test(p) && !p.startsWith('- ')) { tp.titulo = p.replace(/\*\*/g, ''); tp.linhas.shift(); } else tp.titulo = (nomeArquivo || 'Material importado').replace(/\.docx$/i, ''); }
+  });
+  return topicos.map(tp => ({ titulo: tp.titulo, conteudo: tp.linhas.join('\n') })).filter(tp => tp.titulo || tp.conteudo);
+}
+function importarWord(c, mats) {
+  const arq = el('input', { type: 'file', accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  const estado = el('p', { class: 'small muted', text: 'Escolha um arquivo .docx. Títulos do Word (Título 1 e 2) viram tópicos; listas, tabelas, negrito e imagens são mantidos.' });
+  const area_ = el('div', { class: 'stack' }), err = el('div', { class: 'err' });
+  arq.addEventListener('change', async () => {
+    const f = arq.files[0]; if (!f) return; area_.textContent = ''; err.textContent = '';
+    estado.textContent = 'Lendo o arquivo…';
+    try {
+      const m = await carregarMammoth(); let nImg = 0;
+      const r = await m.convertToHtml({ arrayBuffer: await f.arrayBuffer() }, { convertImage: m.images.imgElement(async (im) => {
+        const b64 = await im.read('base64'); const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        estado.textContent = `Enviando imagem ${++nImg}…`;
+        try { return { src: await db.enviarImagem(c.id, new Blob([u8], { type: im.contentType })) }; } catch (_) { return { src: '' }; }
+      }) });
+      const tps = htmlParaTopicos(r.value, f.name);
+      if (!tps.length) { estado.textContent = 'Não encontrei texto neste arquivo.'; return; }
+      estado.textContent = `${tps.length} tópico(s) encontrado(s)${nImg ? ` · ${nImg} imagem(ns)` : ''}. Revise e ajuste antes de salvar.`;
+      const itens = tps.map((tp, k) => {
+        const usar = el('input', { type: 'checkbox', checked: 'checked' }), tit = el('input', { type: 'text', maxlength: '120', value: tp.titulo }), ta = el('textarea', { rows: '8' }); ta.value = tp.conteudo;
+        area_.append(el('div', { class: 'imp-top' }, el('label', { class: 'check' }, usar, `Tópico ${k + 1}`), campo('Título', tit), ta));
+        return { usar, tit, ta };
+      });
+      const modo = el('select', {}, opt('fim', mats.length ? `Adicionar depois dos ${mats.length} tópicos atuais` : 'Adicionar ao material'), mats.length ? opt('subst', 'Substituir o material atual (dá para recuperar pelo Histórico)') : null);
+      area_.append(campo('Como salvar', modo), err, el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Salvar no curso', onclick: async (e) => {
+        e.target.disabled = true; err.textContent = '';
+        try {
+          const sel = itens.filter(i => i.usar.checked); if (!sel.length) throw new Error('Marque pelo menos um tópico.');
+          let ordem = 1;
+          if (modo.value === 'subst') { for (const m0 of mats) await db.excluirMaterial(m0.id); } else ordem = (mats.at(-1)?.ordem || 0) + 1;
+          for (const i of sel) await db.salvarMaterial({ curso_id: c.id, ordem: ordem++, titulo: i.tit.value.trim() || 'Sem título', conteudo: i.ta.value, ativo: true });
+          fecharSheet(); toast(`${sel.length} tópico(s) importado(s)`); rotear();
+        } catch (x) { err.textContent = msg(x); e.target.disabled = false; }
+      } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+    } catch (x) { estado.textContent = ''; err.textContent = msg(x); area_.append(err); }
+  });
+  abrirSheet(el('h2', { text: 'Importar material do Word' }), estado, arq, area_);
+  $('#sheet-in').classList.add('largo');
+}
+
+window.__htmlParaTopicos = htmlParaTopicos;
+/* ===================================================== conteúdo do curso */
+async function telaCurso(app, id, q) {
+  const c = S.cursos.find(x => x.id === id);
+  if (!c) { app.append(el('div', { class: 'note n-bad' }, el('b', { text: 'Curso não encontrado' }), el('a', { href: '#/cursos', text: 'Voltar' }))); return; }
+  const pode = gere(c.area_id), aba = q.get('aba') || 'material';
+  const [mats, qs, crs] = await Promise.all([db.materiais(c.id), db.questoes(c.id), db.criterios(c.id)]);
+  const recarregar = () => rotear();
+  app.append(el('div', { class: 'head' },
+    el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `${area(c.area_id).nome} · conteúdo do curso` }), el('h1', {}, el('span', { class: 'dotc', style: { '--c': c.cor } }), c.nome)),
+    el('div', { class: 'row' }, pode ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Dados do curso', onclick: () => editarCurso(c) }) : null,
+      S.areas.some(a => gere(a.id)) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Duplicar curso', onclick: () => duplicarCurso(c) }) : null,
+      el('a', { class: 'btn ghost sm', href: '#/cursos', text: 'Cursos' }))));
+  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '14px' }, text: `Nota mínima ${fmtNota(c.nota_minima ?? 7)} · ${c.mostrar_nota ? 'o aluno vê a própria nota ao enviar' : 'o aluno não vê a nota (só a equipe)'}${pode ? '' : ' · somente leitura: quem edita é a supervisão da área ou a coordenação'}` }));
+  const ab = (k, t, n) => el('a', { href: `#/curso/${c.id}?aba=${k}`, 'aria-current': aba === k ? 'page' : 'false' }, t, el('span', { class: 'n', text: String(n) }));
+  app.append(el('nav', { class: 'abas' }, ab('material', 'Material de estudo', mats.length), ab('questoes', 'Avaliação teórica', qs.length), ab('pratica', 'Avaliação prática', crs.length),
+    pode ? el('a', { href: `#/curso/${c.id}?aba=historico`, 'aria-current': aba === 'historico' ? 'page' : 'false' }, 'Histórico') : null));
+  if (aba === 'historico' && pode) return abaHistorico(app, c);
+
+  if (aba === 'material') {
+    app.append(el('div', { class: 'row', style: { marginBottom: '12px' } },
+      pode ? el('button', { class: 'btn acc sm', type: 'button', text: '+ Novo tópico', onclick: () => editarMaterial({ curso_id: c.id, ordem: (mats.at(-1)?.ordem || 0) + 1, titulo: '', conteudo: '', ativo: true }, recarregar) }) : null,
+      pode ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Importar do Word', onclick: () => importarWord(c, mats) }) : null,
+      mats.length ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Ver como o aluno vê', onclick: () => { abrirSheet(el('h2', { text: c.nome }), montarMaterial(mats.filter(m => m.ativo))); $('#sheet-in').classList.add('largo'); } }) : null));
+    app.append(mats.length ? el('div', { class: 'lista-ed' }, mats.map(m => el('div', { class: 'item-ed' + (m.ativo ? '' : ' off') },
+      el('span', { class: 'ord', text: String(m.ordem) }),
+      el('div', { style: { minWidth: '0' } }, el('h3', { text: semMarcas(m.titulo) }), el('span', { class: 'small muted', text: `${m.conteudo.split(/\n/).filter(Boolean).length} linhas${m.ativo ? '' : ' · oculto'}` })),
+      el('button', { class: 'btn ghost sm', type: 'button', text: pode ? 'Editar' : 'Ver', onclick: () => editarMaterial(m, recarregar, !pode) }))))
+      : el('div', { class: 'empty panel', text: 'Nenhum tópico ainda.' }));
+  }
+  if (aba === 'questoes') {
+    const ativas = qs.filter(x => x.ativa).length;
+    app.append(el('div', { class: 'row', style: { marginBottom: '12px' } },
+      pode ? el('button', { class: 'btn acc sm', type: 'button', text: '+ Nova questão', onclick: () => editarQuestao({ curso_id: c.id, ordem: (qs.at(-1)?.ordem || 0) + 1, topico: qs.at(-1)?.topico || '', pergunta: '', opcoes: ['', '', '', ''], correta: 0, ativa: true }, recarregar) }) : null,
+      el('span', { class: 'small muted', text: `${ativas} questões ativas entram na prova. A ordem das questões e das alternativas é embaralhada para cada aluno.` })));
+    app.append(qs.length ? el('div', { class: 'lista-ed' }, qs.map(x => el('div', { class: 'item-ed' + (x.ativa ? '' : ' off') },
+      el('span', { class: 'ord', text: String(x.ordem) }),
+      el('div', { style: { minWidth: '0' } }, el('span', { class: 'eyebrow', text: x.topico || 'Sem tópico' }), el('h3', { text: x.pergunta }),
+        el('div', { class: 'alts' }, x.opcoes.map((o, k) => el('span', { class: k === x.correta ? 'ok' : '', text: `${k === x.correta ? '✓' : '·'} ${o}` })))),
+      pode ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Editar', onclick: () => editarQuestao(x, recarregar) }) : null)))
+      : el('div', { class: 'empty panel', text: 'Nenhuma questão ainda. Sem questões, o curso não tem avaliação teórica.' }));
+  }
+  if (aba === 'pratica') {
+    app.append(el('div', { class: 'row', style: { marginBottom: '12px' } },
+      pode ? el('button', { class: 'btn acc sm', type: 'button', text: '+ Novo critério', onclick: () => editarCriterio({ curso_id: c.id, ordem: (crs.at(-1)?.ordem || 0) + 1, nome: '', tipo: 'checklist', nota_minima: 7, ativo: true, instrucoes: '', config: { criterios: [{ rotulo: '', pontos: 1, elim: false }] } }, recarregar) }) : null,
+      el('span', { class: 'small muted', text: 'Critérios ativos aparecem na aula para o instrutor lançar a nota de cada aluno.' })));
+    app.append(crs.length ? el('div', { class: 'lista-ed' }, crs.map(x => el('div', { class: 'item-ed' + (x.ativo ? '' : ' off') },
+      el('span', { class: 'ord', text: String(x.ordem) }),
+      el('div', {}, el('h3', { text: x.nome }), el('span', { class: 'small muted', text: `${x.tipo === 'repeticao' ? `Repetição · ${x.config.itens} ${String(x.config.rotuloItem || 'itens').toLowerCase()} × ${x.config.chances} chances` : `Checklist · ${(x.config.criterios || []).length} itens`} · mínimo ${fmtNota(x.nota_minima)}${x.ativo ? '' : ' · desativado'}` })),
+      pode ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Editar', onclick: () => editarCriterio(x, recarregar) }) : null)))
+      : el('div', { class: 'empty panel', text: 'Nenhum critério. Sem critério ativo, o curso não exige avaliação prática.' }));
+  }
+}
+
+function botoesSalvar(err, salvar, excluir) {
+  return el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Salvar', onclick: async (e) => { err.textContent = ''; e.target.disabled = true; try { await salvar(); } catch (x) { err.textContent = msg(x); } e.target.disabled = false; } }),
+    el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet }),
+    excluir ? el('button', { class: 'btn danger', type: 'button', text: 'Excluir', style: { marginLeft: 'auto' }, onclick: (e) => confirmar(e.target.closest('.sheet'), 'Excluir definitivamente?', 'Sim, excluir', excluir) }) : null);
+}
+
+function editarMaterial(m, depois, soLer) {
+  const tit = el('input', { type: 'text', maxlength: '120', value: m.titulo }), ord = el('input', { type: 'number', min: '1', value: m.ordem });
+  const ativo = el('input', { type: 'checkbox', checked: m.ativo ? 'checked' : null });
+  const ta = el('textarea', { spellcheck: 'true' }); ta.value = m.conteudo || '';
+  const prev = el('div', { class: 'ed-prev mat-sec' });
+  const pinta = () => { prev.textContent = ''; prev.append(el('div', { class: 'mat-h' }, el('span', { class: 'mat-n', text: String(ord.value).padStart(2, '0') }), el('h2', { text: semMarcas(tit.value) || 'Título' })), renderConteudo(ta.value)); };
+  ta.addEventListener('input', pinta); tit.addEventListener('input', pinta); pinta();
+  const err = el('div', { class: 'err' });
+  abrirSheet(el('h2', { text: soLer ? semMarcas(m.titulo) : m.id ? 'Editar tópico' : 'Novo tópico' }),
+    soLer ? null : el('div', { class: 'grid3' }, campo('Título', tit), campo('Ordem', ord), el('label', { class: 'check', style: { alignSelf: 'end', paddingBottom: '10px' } }, ativo, 'Visível para o aluno')),
+    soLer ? prev : el('div', { class: 'ed-mat' }, el('div', { class: 'stack', style: { gap: '8px' } }, barraMaterial(ta, m.curso_id), ta,
+      el('details', {}, el('summary', { class: 'small', text: 'Como formatar' }), el('div', { class: 'ajuda-fmt', style: { marginTop: '8px' } }, AJUDA_MATERIAL.map(([a, b]) => [el('code', { text: a }), el('span', { text: b })])))), prev),
+    err, soLer ? el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: 'Fechar', onclick: fecharSheet })) :
+      botoesSalvar(err, async () => { await db.salvarMaterial({ ...(m.id ? { id: m.id } : {}), curso_id: m.curso_id, titulo: tit.value.trim(), ordem: Number(ord.value) || 1, ativo: ativo.checked, conteudo: ta.value }); fecharSheet(); toast('Tópico salvo'); depois(); },
+        m.id ? async () => { await db.excluirMaterial(m.id); fecharSheet(); toast('Tópico excluído'); depois(); } : null));
+  $('#sheet-in').classList.add('largo');
+}
+
+function editarQuestao(x, depois) {
+  const top = el('input', { type: 'text', maxlength: '80', value: x.topico }), ord = el('input', { type: 'number', min: '1', value: x.ordem });
+  const perg = el('textarea', { rows: '3', maxlength: '600' }); perg.value = x.pergunta;
+  const ativa = el('input', { type: 'checkbox', checked: x.ativa ? 'checked' : null });
+  const nome = 'corr-' + Math.random().toString(36).slice(2);
+  const ops = x.opcoes.map((o, k) => ({ inp: el('input', { type: 'text', maxlength: '300', value: o, placeholder: `Alternativa ${'ABCD'[k]}` }), rad: el('input', { type: 'radio', name: nome, value: String(k), checked: k === x.correta ? 'checked' : null, 'aria-label': `Alternativa ${'ABCD'[k]} é a correta` }) }));
+  const err = el('div', { class: 'err' });
+  abrirSheet(el('h2', { text: x.id ? 'Editar questão' : 'Nova questão' }),
+    el('div', { class: 'grid2' }, campo('Tópico', top), campo('Ordem', ord)), campo('Pergunta', perg),
+    el('div', { class: 'stack', style: { gap: '8px' } }, el('span', { class: 'small muted', text: 'Marque a alternativa correta. Na prova, a ordem é embaralhada.' }),
+      ops.map(o => el('label', { class: 'alt' }, o.rad, o.inp))),
+    el('label', { class: 'check' }, ativa, 'Ativa (entra na prova)'), err,
+    botoesSalvar(err, async () => {
+      const correta = ops.findIndex(o => o.rad.checked);
+      await db.salvarQuestao({ ...(x.id ? { id: x.id } : {}), curso_id: x.curso_id, topico: top.value.trim(), ordem: Number(ord.value) || 1, pergunta: perg.value.trim(), opcoes: ops.map(o => o.inp.value.trim()), correta: correta < 0 ? 0 : correta, ativa: ativa.checked });
+      fecharSheet(); toast('Questão salva'); depois();
+    }, x.id ? async () => { await db.excluirQuestao(x.id); fecharSheet(); toast('Questão excluída'); depois(); } : null));
+}
+
+function editarCriterio(x, depois) {
+  const cfg = JSON.parse(JSON.stringify(x.config || {}));
+  const nome = el('input', { type: 'text', maxlength: '80', value: x.nome }), ord = el('input', { type: 'number', min: '1', value: x.ordem });
+  const min = el('input', { type: 'number', min: '0', max: '10', step: '0.5', value: x.nota_minima });
+  const tipo = el('select', {}, opt('checklist', 'Checklist (itens com pontos)', x.tipo === 'checklist'), opt('repeticao', 'Repetição (itens com chances, ex.: rampas)', x.tipo === 'repeticao'));
+  const ativo = el('input', { type: 'checkbox', checked: x.ativo ? 'checked' : null });
+  const instr = el('textarea', { rows: '2' }); instr.value = x.instrucoes || '';
+  const area_ = el('div', { class: 'stack' });
+  const linha = (lista, k, campos) => el('div', { class: 'linha-cfg' }, ...campos, el('button', { class: 'btn ghost sm', type: 'button', text: '✕', 'aria-label': 'Remover linha', onclick: () => { lista.splice(k, 1); pinta(); } }));
+  function pinta() {
+    area_.textContent = '';
+    if (tipo.value === 'checklist') {
+      cfg.criterios = cfg.criterios && cfg.criterios.length ? cfg.criterios : [{ rotulo: '', pontos: 1, elim: false }];
+      area_.append(el('span', { class: 'eyebrow', text: 'Itens avaliados' }),
+        ...cfg.criterios.map((it, k) => linha(cfg.criterios, k, [
+          el('input', { type: 'text', value: it.rotulo, placeholder: 'O que o aluno precisa fazer', oninput: (e) => (it.rotulo = e.target.value) }),
+          el('input', { type: 'number', min: '0', value: it.pontos, 'aria-label': 'Pontos', oninput: (e) => (it.pontos = Number(e.target.value) || 0) }),
+          el('label', { class: 'check', style: { fontSize: '.8rem' } }, el('input', { type: 'checkbox', checked: it.elim ? 'checked' : null, onchange: (e) => (it.elim = e.target.checked) }), 'Eliminatório')])),
+        el('div', {}, el('button', { class: 'btn ghost sm', type: 'button', text: '+ item', onclick: () => { cfg.criterios.push({ rotulo: '', pontos: 1, elim: false }); pinta(); } })));
+    } else {
+      cfg.resultados = cfg.resultados && cfg.resultados.length ? cfg.resultados : [{ rotulo: 'Completou sem erro', pct: 100 }, { rotulo: 'Não completou', pct: 0 }];
+      const num = (k, rot, mn, mx) => campo(rot, el('input', { type: 'number', min: mn, max: mx, value: cfg[k] ?? '', oninput: (e) => (cfg[k] = Number(e.target.value) || 0) }));
+      area_.append(el('div', { class: 'grid2' }, campo('Nome de cada item', el('input', { type: 'text', value: cfg.rotuloItem || 'Item', oninput: (e) => (cfg.rotuloItem = e.target.value) })), num('itens', 'Quantidade de itens', 1, 50), num('chances', 'Chances por item', 1, 10), num('desconto', 'Desconto por chance extra (%)', 0, 100)),
+        el('span', { class: 'eyebrow', text: 'Resultados possíveis' }),
+        ...cfg.resultados.map((r, k) => linha(cfg.resultados, k, [
+          el('input', { type: 'text', value: r.rotulo, placeholder: 'Ex.: Caiu certo, sem dano', oninput: (e) => (r.rotulo = e.target.value) }),
+          el('input', { type: 'number', min: '0', max: '100', value: r.pct, 'aria-label': 'Percentual', oninput: (e) => (r.pct = Number(e.target.value) || 0) }), el('span', { class: 'small muted', text: '% do item' })])),
+        el('div', {}, el('button', { class: 'btn ghost sm', type: 'button', text: '+ resultado', onclick: () => { cfg.resultados.push({ rotulo: '', pct: 0 }); pinta(); } })));
+    }
+  }
+  tipo.addEventListener('change', pinta); pinta();
+  const err = el('div', { class: 'err' });
+  abrirSheet(el('h2', { text: x.id ? 'Editar critério prático' : 'Novo critério prático' }),
+    el('div', { class: 'grid2' }, campo('Nome', nome), campo('Tipo', tipo), campo('Nota mínima (0 a 10)', min), campo('Ordem', ord)),
+    campo('Instruções ao avaliador', instr), area_, el('label', { class: 'check' }, ativo, 'Ativo (aparece na aula)'), err,
+    botoesSalvar(err, async () => {
+      const limpo = tipo.value === 'checklist' ? { criterios: cfg.criterios.filter(i => i.rotulo.trim()) } : { itens: cfg.itens || 1, chances: cfg.chances || 1, desconto: cfg.desconto || 0, rotuloItem: cfg.rotuloItem || 'Item', resultados: cfg.resultados.filter(r => r.rotulo.trim()) };
+      if (tipo.value === 'checklist' && !limpo.criterios.length) throw new Error('Inclua pelo menos um item.');
+      if (tipo.value === 'repeticao' && !limpo.resultados.length) throw new Error('Inclua pelo menos um resultado.');
+      await db.salvarCriterio({ ...(x.id ? { id: x.id } : {}), curso_id: x.curso_id, nome: nome.value.trim(), tipo: tipo.value, nota_minima: Number(min.value) || 0, ordem: Number(ord.value) || 1, ativo: ativo.checked, instrucoes: instr.value.trim(), config: limpo });
+      fecharSheet(); toast('Critério salvo'); depois();
+    }, x.id ? async () => { await db.excluirCriterio(x.id); fecharSheet(); toast('Critério excluído'); depois(); } : null));
+}
+
+/* ========================================================== relatórios */
+const B = { dias: 90, area: '', curso: '', instr: '', busca: '' };
+function escopoBI() {
+  if (coord()) return { txt: 'Coordenação Geral: todas as áreas, cursos e instrutores.', ve: () => true };
+  const sup = S.membros.filter(m => m.perfil_id === S.eu.id && m.funcao === 'SUPERVISOR').map(m => m.area_id);
+  const minha = (t) => t.instrutor_id === S.eu.id || t.auxiliar_id === S.eu.id;
+  if (sup.length) return { txt: `Supervisão: tudo de ${sup.map(a => area(a).nome).join(', ')}, mais as turmas que você conduziu.`, ve: (t) => sup.includes(areaDaTurma(t)) || minha(t) };
+  return { txt: 'Suas turmas: as que você conduziu como instrutor ou auxiliar.', ve: minha };
+}
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
+const fmtPct = (v) => (v === null ? '—' : v + '%');
+
+async function telaRelatorios(app) {
+  const esc = escopoBI();
+  const ate = new Date(); ate.setHours(23, 59, 59, 999);
+  const de = B.dias ? new Date(Date.now() - B.dias * 86400000) : new Date('2020-01-01');
+  const todas = (await db.turmas(de.toISOString(), ate.toISOString())).filter(t => esc.ve(t) && new Date(t.inicio) <= new Date());
+  const ids = todas.map(t => t.id);
+  const [ins, provas, avals, criterios, questoes] = await Promise.all([db.inscricoesDe(ids), db.provas(ids), db.avaliacoes(ids), db.criterios(), db.questoes()]);
+
+  const instrs = [...new Set(todas.map(t => t.instrutor_id))].map(perfil).filter(Boolean).sort((a, b) => a.nome.localeCompare(b.nome));
+  const selA = el('select', { 'aria-label': 'Área' }, opt('', 'Todas as áreas'), S.areas.map(a => opt(a.id, a.nome, a.id === B.area)));
+  const selC = el('select', { 'aria-label': 'Curso' }, opt('', 'Todos os cursos'), S.cursos.filter(c => !B.area || c.area_id === B.area).map(c => opt(c.id, c.nome, c.id === B.curso)));
+  const selI = el('select', { 'aria-label': 'Instrutor' }, opt('', 'Todos os instrutores'), instrs.map(p => opt(p.id, `${p.patente} ${p.nome}`, p.id === B.instr)));
+  const selP = el('select', { 'aria-label': 'Período' }, [[30, 'Últimos 30 dias'], [90, 'Últimos 90 dias'], [180, 'Últimos 6 meses'], [365, 'Últimos 12 meses'], [0, 'Todo o período']].map(([v, t]) => opt(String(v), t, v === B.dias)));
+  selP.onchange = () => { B.dias = Number(selP.value); rotear(); };
+  selA.onchange = () => { B.area = selA.value; B.curso = ''; rotear(); };
+  selC.onchange = () => { B.curso = selC.value; rotear(); };
+  selI.onchange = () => { B.instr = selI.value; rotear(); };
+
+  const turmas = todas.filter(t => t.status !== 'CANCELADA' && (!B.area || areaDaTurma(t) === B.area) && (!B.curso || t.curso_id === B.curso) && (!B.instr || t.instrutor_id === B.instr));
+  const canceladas = todas.filter(t => t.status === 'CANCELADA' && (!B.area || areaDaTurma(t) === B.area) && (!B.curso || t.curso_id === B.curso) && (!B.instr || t.instrutor_id === B.instr)).length;
+  const tSet = new Set(turmas.map(t => t.id)), tPorId = Object.fromEntries(turmas.map(t => [t.id, t]));
+  const lista = ins.filter(i => tSet.has(i.turma_id));
+  const temQ = new Set(questoes.filter(q => q.ativa).map(q => q.curso_id));
+  const sitDe = (i) => { const t = tPorId[i.turma_id]; return situacaoAluno({ inscricao: i, provas, avaliacoes: avals, criterios: criterios.filter(c => c.curso_id === t.curso_id), temQuestoes: temQ.has(t.curso_id) }); };
+  const linhas = lista.map(i => ({ i, t: tPorId[i.turma_id], s: sitDe(i) }));
+  const conf = linhas.filter(l => l.i.confirmado || l.i.origem === 'MANUAL'), pres = linhas.filter(l => l.i.presente);
+  const aval = pres.filter(l => ['APROVADO', 'REPROVADO'].includes(l.s.final)), aprov = aval.filter(l => l.s.final === 'APROVADO');
+  const notas = pres.filter(l => l.s.ultima).map(l => Number(l.s.ultima.nota));
+  const media = notas.length ? notas.reduce((a, b) => a + b, 0) / notas.length : null;
+
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Análise' }), el('h1', { text: 'Relatórios' })),
+    el('div', { class: 'row no-print' }, el('button', { class: 'btn ghost sm', type: 'button', text: 'Exportar planilha (CSV)', onclick: () => exportarCSV(linhas) }), el('button', { class: 'btn ghost sm', type: 'button', text: 'Imprimir / PDF', onclick: () => window.print() }))));
+  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '12px' }, text: esc.txt }));
+  app.append(el('div', { class: 'bi-filtros' }, selP, selA, selC, selI));
+  app.append(el('div', { class: 'kpis' }, kpi('Turmas realizadas', turmas.length), kpi('Inscritos', conf.length), kpi('Comparecimento', fmtPct(pct(pres.length, conf.length))),
+    kpi('Aprovados', aprov.length), kpi('Taxa de aprovação', fmtPct(pct(aprov.length, aval.length))), kpi('Média teórica', media === null ? '—' : fmtNota(media))));
+  if (!turmas.length) { app.append(el('div', { class: 'empty panel', style: { marginTop: '16px' }, text: 'Nenhuma turma realizada com esses filtros.' })); return; }
+
+  const grid = el('div', { class: 'bi-grid' }); app.append(grid);
+  const painel = (tit, sub, ...kids) => el('div', { class: 'panel stack' }, el('div', { class: 'stack', style: { gap: '2px' } }, el('h2', { text: tit }), sub ? el('span', { class: 'small muted', text: sub }) : null), ...kids);
+
+  // por mês: inscritos x presentes
+  const meses = {}; linhas.forEach(l => { const d = new Date(l.t.inicio), k = `${d.getFullYear()}-${p2(d.getMonth() + 1)}`; const m = meses[k] = meses[k] || { ins: 0, pres: 0, turmas: new Set() }; if (l.i.confirmado || l.i.origem === 'MANUAL') m.ins++; if (l.i.presente) m.pres++; m.turmas.add(l.t.id); });
+  const ks = Object.keys(meses).sort().slice(-12), max = Math.max(1, ...ks.map(k => meses[k].ins));
+  grid.append(el('div', { class: 'full' }, painel('Alunos por mês', 'Inscritos e presentes nas turmas realizadas',
+    el('div', { class: 'legenda' }, el('span', {}, el('i', { style: { background: 'var(--serie-1)' } }), 'Inscritos'), el('span', {}, el('i', { style: { background: 'var(--serie-2)' } }), 'Presentes')),
+    el('div', { class: 'colunas', role: 'img', 'aria-label': 'Inscritos e presentes por mês' }, ks.map(k => el('div', {}, el('div', { class: 'par' },
+      el('div', { class: 'col', style: { height: (meses[k].ins / max) * 100 + '%' }, title: `${k}: ${meses[k].ins} inscritos em ${meses[k].turmas.size} turmas` }, el('b', { text: String(meses[k].ins) })),
+      el('div', { class: 'col s2', style: { height: (meses[k].pres / max) * 100 + '%' }, title: `${k}: ${meses[k].pres} presentes (${fmtPct(pct(meses[k].pres, meses[k].ins))})` }, el('b', { text: String(meses[k].pres) })))))),
+    el('div', { class: 'colunas-l' }, ks.map(k => el('span', { text: MESES[Number(k.slice(5)) - 1].slice(0, 3) + '/' + k.slice(2, 4) }))))));
+
+  // aprovação por curso
+  const porCurso = {}; pres.forEach(l => { const c = porCurso[l.t.curso_id] = porCurso[l.t.curso_id] || { aval: 0, aprov: 0, pres: 0 }; c.pres++; if (['APROVADO', 'REPROVADO'].includes(l.s.final)) c.aval++; if (l.s.final === 'APROVADO') c.aprov++; });
+  grid.append(painel('Aprovação por curso', 'Aprovados entre os presentes já avaliados', el('div', { class: 'barras' }, Object.entries(porCurso).sort((a, b) => b[1].aval - a[1].aval).map(([cid, v]) => {
+    const p = pct(v.aprov, v.aval) ?? 0;
+    return el('div', { class: 'barra', title: `${curso(cid).nome}: ${v.aprov} aprovados de ${v.aval} avaliados (${v.pres} presentes)` }, el('span', { text: curso(cid).nome }), el('div', { class: 'trilho' }, el('i', { style: { width: p + '%' } })), el('b', { text: `${p}% · ${v.aprov}/${v.aval}` }));
+  }))));
+
+  // instrutores
+  const porInst = {}; turmas.forEach(t => { const v = porInst[t.instrutor_id] = porInst[t.instrutor_id] || { turmas: 0, pres: 0, aval: 0, aprov: 0, notas: [] }; v.turmas++; });
+  pres.forEach(l => { const v = porInst[l.t.instrutor_id]; v.pres++; if (['APROVADO', 'REPROVADO'].includes(l.s.final)) v.aval++; if (l.s.final === 'APROVADO') v.aprov++; if (l.s.ultima) v.notas.push(Number(l.s.ultima.nota)); });
+  grid.append(painel('Instrutores', 'Turmas conduzidas como instrutor principal', el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Instrutor', 'Turmas', 'Alunos', 'Aprovação', 'Média'].map(h => el('th', { text: h })))),
+    el('tbody', {}, Object.entries(porInst).sort((a, b) => b[1].turmas - a[1].turmas).map(([pid, v]) => el('tr', {}, el('td', {}, el('strong', { text: nomeP(pid) })), el('td', { class: 'mono', text: String(v.turmas) }), el('td', { class: 'mono', text: String(v.pres) }), el('td', { class: 'mono', text: fmtPct(pct(v.aprov, v.aval)) }), el('td', { class: 'mono', text: v.notas.length ? fmtNota(v.notas.reduce((a, b) => a + b, 0) / v.notas.length) : '—' }))))))));
+
+  // questões mais erradas
+  const pq = {}; provas.filter(p => tSet.has(p.turma_id)).forEach(p => (p.detalhe || []).forEach(d => { const k = d.questao_id || d.pergunta; const v = pq[k] = pq[k] || { pergunta: d.pergunta, curso: p.curso_id, tot: 0, erros: 0 }; v.tot++; if (!d.ok) v.erros++; }));
+  const piores = Object.values(pq).filter(v => v.tot >= 3).map(v => ({ ...v, taxa: pct(v.erros, v.tot) })).sort((a, b) => b.taxa - a.taxa).slice(0, 8);
+  grid.append(painel('Questões com mais erros', 'Onde reforçar a explicação na aula (mínimo de 3 respostas)', piores.length ? el('div', { class: 'barras' }, piores.map(v => el('div', { class: 'barra', title: `${curso(v.curso).nome} · ${v.pergunta}\n${v.erros} erros em ${v.tot} respostas` }, el('span', { text: v.pergunta }), el('div', { class: 'trilho' }, el('i', { style: { width: v.taxa + '%' } })), el('b', { text: `${v.taxa}% erram` })))) : el('p', { class: 'muted small', text: 'Ainda não há provas suficientes.' })));
+
+  // prática
+  const pc = {}; avals.filter(a => tSet.has(a.turma_id)).forEach(a => { const v = pc[a.criterio_id] = pc[a.criterio_id] || { n: 0, soma: 0, aprov: 0 }; v.n++; v.soma += Number(a.nota); if (a.situacao === 'APROVADO') v.aprov++; });
+  const crit = (id) => criterios.find(c => c.id === id) || { nome: 'Critério removido', curso_id: null };
+  grid.append(painel('Avaliação prática', 'Média e aprovação por critério', Object.keys(pc).length ? el('div', { class: 'barras' }, Object.entries(pc).map(([id, v]) => { const m = v.soma / v.n; return el('div', { class: 'barra', title: `${curso(crit(id).curso_id).nome} · ${crit(id).nome}: média ${fmtNota(m)}, ${v.aprov} de ${v.n} aprovados` }, el('span', { text: crit(id).nome }), el('div', { class: 'trilho' }, el('i', { style: { width: m * 10 + '%' } })), el('b', { text: `média ${fmtNota(m)}` })); })) : el('p', { class: 'muted small', text: 'Nenhuma avaliação prática lançada no período.' })));
+
+  // alunos
+  const alunos = {}; linhas.forEach(l => { const a = alunos[l.i.passaporte] = alunos[l.i.passaporte] || { passaporte: l.i.passaporte, nome: l.i.nome, patente: l.i.patente, ultima: l.t.inicio, turmas: 0, pres: 0, aprov: [], reprov: 0 }; a.turmas++; if (l.i.presente) a.pres++; if (l.s.final === 'APROVADO') a.aprov.push(curso(l.t.curso_id).sigla || curso(l.t.curso_id).nome); if (l.s.final === 'REPROVADO') a.reprov++; if (l.t.inicio >= a.ultima) Object.assign(a, { ultima: l.t.inicio, nome: l.i.nome, patente: l.i.patente }); });
+  const busca = el('input', { type: 'search', placeholder: 'Buscar por nome ou passaporte', value: B.busca, style: { maxWidth: '320px' } });
+  const tbA = el('tbody');
+  const pintaA = () => {
+    B.busca = busca.value; const q = busca.value.trim().toLowerCase(); tbA.textContent = '';
+    const l = Object.values(alunos).filter(a => !q || a.nome.toLowerCase().includes(q) || a.passaporte.toLowerCase().includes(q)).sort((a, b) => b.ultima.localeCompare(a.ultima));
+    l.slice(0, 200).forEach(a => tbA.append(el('tr', {}, el('td', {}, el('button', { class: 'lnkbtn', type: 'button', text: `${a.patente} ${a.nome}`, onclick: () => historicoAluno(a.passaporte, linhas) })), el('td', { class: 'mono', text: a.passaporte }), el('td', { class: 'mono', text: `${a.pres}/${a.turmas}` }), el('td', { text: a.aprov.length ? [...new Set(a.aprov)].join(', ') : '—' }), el('td', { class: 'mono', text: String(a.reprov) }), el('td', { text: dataCurta(new Date(a.ultima)) }))));
+    if (!l.length) tbA.append(el('tr', {}, el('td', { colspan: '6', class: 'empty', text: 'Ninguém encontrado.' })));
+  };
+  busca.addEventListener('input', pintaA); pintaA();
+  grid.append(el('div', { class: 'full' }, painel('Alunos', 'Clique no nome para ver o histórico completo', busca, el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Aluno', 'Passaporte', 'Presença', 'Aprovado em', 'Reprovações', 'Última turma'].map(h => el('th', { text: h })))), tbA)))));
+  if (canceladas) app.append(el('p', { class: 'small muted', style: { marginTop: '12px' }, text: `${canceladas} turma(s) cancelada(s) no período não entram nos números.` }));
+}
+
+function historicoAluno(passaporte, linhas) {
+  const l = linhas.filter(x => x.i.passaporte === passaporte).sort((a, b) => b.t.inicio.localeCompare(a.t.inicio));
+  const a = l[0].i;
+  abrirSheet(el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Histórico do aluno' }), el('h2', { text: `${a.patente} ${a.nome}` }), el('span', { class: 'small muted mono', text: 'Passaporte ' + passaporte })),
+    el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Data', 'Curso', 'Instrutor', 'Presença', 'Teórica', 'Prática', 'Situação'].map(h => el('th', { text: h })))),
+      el('tbody', {}, l.map(x => el('tr', {}, el('td', { class: 'mono', text: dataCurta(new Date(x.t.inicio)) + '/' + String(new Date(x.t.inicio).getFullYear()).slice(2) }), el('td', { text: curso(x.t.curso_id).nome }), el('td', { text: nomeP(x.t.instrutor_id) }),
+        el('td', { text: x.i.presente ? 'Presente' : 'Faltou' }), el('td', { class: 'mono', text: x.s.ultima ? `${fmtNota(x.s.ultima.nota)}${x.s.tentativasFeitas > 1 ? ` (${x.s.tentativasFeitas}ª)` : ''}` : SIT_TXT[x.s.teorica] }),
+        el('td', { text: SIT_TXT[x.s.pratica] }), el('td', {}, el('span', { class: 'pill ' + SIT_PILL[x.s.final], text: SIT_TXT[x.s.final] }))))))),
+    el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: 'Fechar', onclick: fecharSheet })));
+  $('#sheet-in').classList.add('largo');
+}
+
+function exportarCSV(linhas) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const cab = ['Data', 'Curso', 'Área', 'Instrutor', 'Passaporte', 'Nome', 'Patente', 'Confirmado', 'Presente', 'Nota teórica', 'Tentativas', 'Teórica', 'Prática', 'Situação'];
+  const rows = linhas.map(l => [new Date(l.t.inicio).toLocaleString('pt-BR'), curso(l.t.curso_id).nome, area(areaDaTurma(l.t)).nome, nomeP(l.t.instrutor_id), l.i.passaporte, l.i.nome, l.i.patente, l.i.confirmado ? 'sim' : 'não', l.i.presente ? 'sim' : 'não', l.s.ultima ? String(l.s.ultima.nota).replace('.', ',') : '', l.s.tentativasFeitas, SIT_TXT[l.s.teorica], SIT_TXT[l.s.pratica], SIT_TXT[l.s.final]]);
+  const csv = '﻿' + [cab, ...rows].map(r => r.map(esc).join(';')).join('\r\n');
+  const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: `relatorio-bpe-${isoDia(new Date())}.csv` });
+  document.body.append(a); a.click(); a.remove();
+}
+
+/* ====================================================== gerador de R.O. */
+async function telaRO(app) {
+  if (!(coord() || souSupervisor())) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'O controle do Gerador de R.O. é da Coordenação e da Supervisão.' }))); return; }
+  const de = new Date(Date.now() - 30 * 86400000).toISOString();
+  const [us, usos] = await Promise.all([db.roUsuarios(), db.roUsos(de)]);
+  const link = new URL('ro.html', location.href.split('#')[0]).href;
+  const ativos30 = new Set(usos.map(u => u.usuario_id)).size, copias30 = usos.filter(u => u.tipo !== 'ACESSO').length;
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Ferramentas' }), el('h1', { text: 'Gerador de R.O.' })),
+    el('a', { class: 'btn acc', href: link, target: DEMO ? null : '_blank', text: 'Abrir o gerador' })));
+  app.append(el('div', { class: 'panel stack', style: { marginBottom: '16px' } }, el('span', { class: 'eyebrow', text: 'Link para divulgar' }),
+    el('div', { class: 'linkbox' }, el('input', { type: 'text', readonly: true, value: link, onfocus: (e) => e.target.select(), 'aria-label': 'Link do gerador' }), el('button', { class: 'btn sm', type: 'button', text: 'Copiar', onclick: () => copiar(link) })),
+    el('p', { class: 'small muted', text: 'Quem abrir faz um pré-cadastro (patente, nome e passaporte) uma vez. Cada abertura e cada relatório copiado ficam registrados aqui. Se alguém trocar de aparelho, use "Liberar novo aparelho" na lista abaixo.' })));
+  app.append(el('div', { class: 'kpis', style: { marginBottom: '16px' } }, kpi('Cadastrados', us.length), kpi('Usaram nos últimos 30 dias', ativos30), kpi('Relatórios copiados (30 dias)', copias30), kpi('Bloqueados', us.filter(u => u.status === 'BLOQUEADO').length)));
+  const porDia = {}; usos.filter(u => u.tipo !== 'ACESSO').forEach(u => { const k = u.quando.slice(0, 10); porDia[k] = (porDia[k] || 0) + 1; });
+  const dias = Array.from({ length: 30 }, (_, k) => isoDia(new Date(Date.now() - (29 - k) * 86400000))), mx = Math.max(1, ...dias.map(d => porDia[d] || 0));
+  app.append(el('div', { class: 'panel stack', style: { marginBottom: '16px' } }, el('h2', { text: 'Relatórios copiados por dia' }),
+    el('div', { class: 'colunas', style: { height: '120px', gap: '3px' }, role: 'img', 'aria-label': 'Relatórios copiados por dia, últimos 30 dias' }, dias.map(d => el('div', {}, el('div', { class: 'col', style: { height: ((porDia[d] || 0) / mx) * 100 + '%' }, title: `${d.slice(8)}/${d.slice(5, 7)}: ${porDia[d] || 0} relatório(s)` })))),
+    el('div', { class: 'colunas-l' }, el('span', { style: { textAlign: 'left' }, text: dataCurta(new Date(dias[0] + 'T12:00')) }), el('span', { style: { textAlign: 'right' }, text: 'hoje' }))));
+  const tb = el('tbody');
+  us.forEach(u => tb.append(el('tr', {}, el('td', {}, el('strong', { text: `${u.patente} ${u.nome}` })), el('td', { class: 'mono', text: u.passaporte }), el('td', { text: new Date(u.criado_em).toLocaleDateString('pt-BR') }),
+    el('td', { text: u.ultimo_acesso ? new Date(u.ultimo_acesso).toLocaleString('pt-BR') : '—' }), el('td', { class: 'mono', text: String(u.acessos) }), el('td', { class: 'mono', text: String(u.copias) }),
+    el('td', {}, el('span', { class: 'pill ' + (u.status === 'ATIVO' ? 'p-ok' : 'p-bad'), text: u.status === 'ATIVO' ? 'Ativo' : 'Bloqueado' })),
+    el('td', {}, coord() ? el('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
+      u.status === 'ATIVO' ? (u.reentrada_liberada ? el('span', { class: 'pill p-ok', title: 'A próxima entrada com este passaporte, em qualquer aparelho, é aceita uma vez.', text: 'Novo aparelho liberado' })
+        : el('button', { class: 'btn sm ghost', type: 'button', text: 'Liberar novo aparelho', title: 'Use quando o policial trocou de aparelho ou limpou o navegador. Vale para uma entrada.', onclick: async () => { try { await db.roLiberar(u.id); toast('Liberado: ele já pode entrar de novo pelo gerador'); rotear(); } catch (e) { toast(msg(e)); } } })) : null,
+      el('button', { class: 'btn sm ' + (u.status === 'ATIVO' ? 'danger' : 'ghost'), type: 'button', text: u.status === 'ATIVO' ? 'Bloquear' : 'Desbloquear', onclick: async () => { try { await db.roStatus(u.id, u.status === 'ATIVO' ? 'BLOQUEADO' : 'ATIVO'); toast('Atualizado'); rotear(); } catch (e) { toast(msg(e)); } } })) : null))));
+  if (!us.length) tb.append(el('tr', {}, el('td', { colspan: '8', class: 'empty', text: 'Ninguém usou o gerador ainda.' })));
+  app.append(el('div', { class: 'panel stack' }, el('h2', { text: 'Quem usa' }), el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Policial', 'Passaporte', 'Cadastro', 'Último uso', 'Acessos', 'Relatórios', 'Situação', ''].map(h => el('th', { text: h })))), tb))));
+}
+
+
+/* ====================================================== editor de cursos */
+async function telaEditor(app) {
+  const minhas = S.areas.filter(a => gere(a.id));
+  if (!minhas.length) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'O editor de cursos é da Coordenação Geral e da Supervisão de cada área.' }))); return; }
+  const [mats, qs, crs] = await Promise.all([db.materiais(), db.questoes(), db.criterios()]);
+  const conta = (l, cid, f) => l.filter(x => x.curso_id === cid && (!f || x[f])).length;
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Gestão' }), el('h1', { text: 'Editor de cursos' })),
+    el('button', { class: 'btn acc', type: 'button', text: '+ Novo curso', onclick: () => editarCurso({ area_id: minhas[0].id, nome: '', sigla: '', descricao: '', duracao_min: 60, vagas_padrao: 10, cor: '#2a5aa8', ativo: true, nota_minima: 7, mostrar_nota: false }) })));
+  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '16px' }, text: coord() ? 'Coordenação Geral: você edita os cursos de todas as áreas.' : `Supervisão: você edita os cursos de ${minhas.map(a => a.nome).join(' e ')}.` }));
+  minhas.forEach(a => {
+    const lst = S.cursos.filter(c => c.area_id === a.id);
+    const tb = el('tbody');
+    lst.forEach(c => {
+      const ir = (aba, t) => el('a', { class: 'btn ghost sm', href: `#/curso/${c.id}?aba=${aba}`, text: t });
+      const nm = conta(mats, c.id), nq = conta(qs, c.id, 'ativa'), nc = conta(crs, c.id, 'ativo');
+      tb.append(el('tr', {},
+        el('td', {}, el('div', { class: 'row', style: { gap: '8px', flexWrap: 'nowrap' } }, el('span', { class: 'dotc', style: { '--c': c.cor } }), el('div', {}, el('strong', { text: c.nome }), el('div', { class: 'small muted', text: `${c.sigla || '—'} · nota mínima ${fmtNota(c.nota_minima ?? 7)}${c.ativo ? '' : ' · inativo'}` })))),
+        el('td', { class: 'mono', text: String(nm) }), el('td', { class: 'mono', text: String(nq) }), el('td', { class: 'mono', text: nc ? String(nc) : '—' }),
+        el('td', {}, el('div', { class: 'row', style: { gap: '6px' } }, el('a', { class: 'btn acc sm', href: `#/curso/${c.id}?aba=material`, text: '✎ Material' }), ir('questoes', 'Teórica'), ir('pratica', 'Prática'), ir('historico', 'Histórico'),
+          el('button', { class: 'btn ghost sm', type: 'button', text: 'Dados', onclick: () => editarCurso(c) })))));
+    });
+    if (!lst.length) tb.append(el('tr', {}, el('td', { colspan: '5', class: 'empty', text: 'Nenhum curso nesta área. Use "+ Novo curso".' })));
+    app.append(el('section', { class: 'panel stack', style: { marginBottom: '16px' } },
+      el('div', { class: 'row' }, el('h2', {}, el('span', { class: 'dotc', style: { '--c': a.cor } }), a.nome), el('span', { class: 'small muted', text: a.descricao })),
+      el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Curso', 'Tópicos', 'Questões ativas', 'Critérios práticos', 'Editar'].map(h => el('th', { text: h })))), tb))));
+  });
+  app.append(el('div', { class: 'note n-info' }, el('b', { text: 'Como funciona' }), el('span', { text: 'Cada curso tem material de estudo (com imagens, vídeos e importação do Word), avaliação teórica, avaliação prática e histórico de alterações. O que você salva aqui é o que o aluno recebe quando o instrutor libera na aula.' })));
+}
 /* ============================================================== cursos */
 async function telaCursos(app) {
   const podeCriar = S.areas.filter(a => gere(a.id));
@@ -556,7 +1266,7 @@ async function telaCursos(app) {
         el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('h3', { text: c.nome }), el('span', { class: 'pill ' + (c.ativo ? 'p-ok' : 'p-off'), text: c.ativo ? 'Ativo' : 'Inativo' })),
         el('span', { class: 'small muted', text: c.descricao || 'Sem descrição.' }),
         el('span', { class: 'sub', text: `${c.sigla ? c.sigla + ' · ' : ''}${c.duracao_min} min · ${c.vagas_padrao} vagas por turma` }),
-        el('div', { class: 'row' }, programa(a.id) && c.ativo ? el('a', { class: 'btn sm', href: '#/agenda', text: 'Ver na agenda', onclick: () => { A.curso = c.id; A.area = ''; } }) : null, gere(a.id) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Editar', onclick: () => editarCurso(c) }) : null))))
+        el('div', { class: 'row' }, el('a', { class: 'btn sm' + (gere(a.id) ? ' acc' : ''), href: '#/curso/' + c.id, text: gere(a.id) ? '✎ Editar conteúdo e avaliações' : 'Ver conteúdo' }), programa(a.id) && c.ativo ? el('a', { class: 'btn ghost sm', href: '#/agenda', text: 'Ver na agenda', onclick: () => { A.curso = c.id; A.area = ''; } }) : null, gere(a.id) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Editar', onclick: () => editarCurso(c) }) : null))))
         : el('div', { class: 'empty panel', text: 'Nenhum curso nesta área ainda.' })));
   });
 }
@@ -564,17 +1274,19 @@ function editarCurso(c) {
   const areas = S.areas.filter(a => gere(a.id));
   const f = { area: el('select', {}, areas.map(a => opt(a.id, a.nome, a.id === c.area_id))), nome: el('input', { type: 'text', maxlength: '80', value: c.nome }), sigla: el('input', { type: 'text', maxlength: '10', value: c.sigla }),
     desc: el('textarea', { rows: '3', maxlength: '400' }), dur: el('input', { type: 'number', min: '10', max: '600', value: c.duracao_min }), vagas: el('input', { type: 'number', min: '1', max: '200', value: c.vagas_padrao }),
-    cor: el('input', { type: 'color', value: c.cor, style: { height: '40px', width: '100%' } }), ativo: el('input', { type: 'checkbox', checked: c.ativo ? 'checked' : null }) };
+    cor: el('input', { type: 'color', value: c.cor, style: { height: '40px', width: '100%' } }), ativo: el('input', { type: 'checkbox', checked: c.ativo ? 'checked' : null }),
+    min: el('input', { type: 'number', min: '0', max: '10', step: '0.5', value: c.nota_minima ?? 7 }), ver: el('input', { type: 'checkbox', checked: c.mostrar_nota ? 'checked' : null }) };
   f.desc.value = c.descricao || '';
   const err = el('div', { class: 'err' });
   abrirSheet(el('h2', { text: c.id ? 'Editar curso' : 'Novo curso' }),
-    el('div', { class: 'grid2' }, campo('Área', f.area), campo('Nome', f.nome), campo('Sigla', f.sigla), campo('Cor na agenda', f.cor), campo('Duração padrão (min)', f.dur), campo('Vagas padrão', f.vagas)),
-    campo('Descrição (entra no anúncio como {descricao})', f.desc), el('label', { class: 'check' }, f.ativo, 'Ativo (aparece para programar)'), err,
+    el('div', { class: 'grid2' }, campo('Área', f.area), campo('Nome', f.nome), campo('Sigla', f.sigla), campo('Cor na agenda', f.cor), campo('Duração padrão (min)', f.dur), campo('Vagas padrão', f.vagas), campo('Nota mínima para aprovar (0 a 10)', f.min)),
+    campo('Descrição (entra no anúncio como {descricao})', f.desc), el('label', { class: 'check' }, f.ativo, 'Ativo (aparece para programar)'), el('label', { class: 'check' }, f.ver, 'O aluno vê a própria nota ao enviar a avaliação teórica'), err,
     el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Salvar curso', onclick: async () => {
       err.textContent = '';
       if (!f.nome.value.trim()) return (err.textContent = 'Dê um nome ao curso.');
-      try { await db.salvarCurso({ ...(c.id ? { id: c.id } : {}), area_id: f.area.value, nome: f.nome.value.trim(), sigla: f.sigla.value.trim(), descricao: f.desc.value.trim(), duracao_min: Number(f.dur.value) || 60, vagas_padrao: Number(f.vagas.value) || 10, cor: f.cor.value, ativo: f.ativo.checked });
-        S.cursos = await db.cursos(); fecharSheet(); toast('Curso salvo'); rotear(); } catch (e) { err.textContent = msg(e); }
+      try { const salvo = await db.salvarCurso({ ...(c.id ? { id: c.id } : {}), area_id: f.area.value, nome: f.nome.value.trim(), sigla: f.sigla.value.trim(), descricao: f.desc.value.trim(), duracao_min: Number(f.dur.value) || 60, vagas_padrao: Number(f.vagas.value) || 10, cor: f.cor.value, ativo: f.ativo.checked, nota_minima: Number(f.min.value) || 0, mostrar_nota: f.ver.checked });
+        S.cursos = await db.cursos(); fecharSheet(); toast(c.id ? 'Curso salvo' : 'Curso criado. Agora monte o material e as avaliações.');
+        if (!c.id && salvo && salvo.id) location.hash = `#/curso/${salvo.id}?aba=material`; else rotear(); } catch (e) { err.textContent = msg(e); }
     } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
 }
 

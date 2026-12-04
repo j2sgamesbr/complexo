@@ -304,48 +304,11 @@ language sql stable security definer set search_path = public as $$
   where t.token = p_token;
 $$;
 
-create or replace function public.inscrever(
-  p_token uuid, p_passaporte text, p_nome text, p_patente text, p_discord text, p_confirmado boolean
-) returns json
-language plpgsql security definer set search_path = public as $$
-declare
-  t turmas;
-  pass text := upper(trim(coalesce(p_passaporte, '')));
-  nm   text := trim(coalesce(p_nome, ''));
-  pt   text := trim(coalesce(p_patente, ''));
-  dc   text := nullif(regexp_replace(coalesce(p_discord, ''), '[^0-9]', '', 'g'), '');
-  ja   inscricoes;
-  ocupadas int;
-begin
-  select * into t from turmas where token = p_token;
-  if not found then raise exception 'Link de inscrição inválido.'; end if;
-  if t.status = 'CANCELADA' then raise exception 'Esta turma foi cancelada.'; end if;
-  if t.status <> 'AGENDADA' or t.inicio < now() then raise exception 'As inscrições desta turma estão encerradas.'; end if;
-  if pass !~ '^[0-9A-Z-]{1,12}$' then raise exception 'Passaporte inválido: use só números e letras.'; end if;
-  if char_length(nm) < 2 or char_length(nm) > 60 then raise exception 'Informe seu nome no jogo.'; end if;
-  if char_length(pt) < 2 or char_length(pt) > 30 then raise exception 'Selecione sua patente.'; end if;
-  if dc is not null and dc !~ '^[0-9]{17,20}$' then raise exception 'ID do Discord inválido: são 17 a 20 números.'; end if;
-
-  select * into ja from inscricoes where turma_id = t.id and passaporte = pass;
-  if coalesce(p_confirmado, true) and not coalesce(ja.confirmado, false) then
-    select count(*) into ocupadas from inscricoes where turma_id = t.id and confirmado;
-    if ocupadas >= t.vagas then raise exception 'As vagas desta turma estão esgotadas.'; end if;
-  end if;
-
-  insert into inscricoes (turma_id, passaporte, nome, patente, discord_id, confirmado)
-  values (t.id, pass, nm, pt, dc, coalesce(p_confirmado, true))
-  on conflict (turma_id, passaporte) do update
-    set nome = excluded.nome, patente = excluded.patente,
-        discord_id = coalesce(excluded.discord_id, inscricoes.discord_id),
-        confirmado = excluded.confirmado, atualizado_em = now();
-
-  return public.turma_publica(p_token);
-end $$;
+-- A função public.inscrever (inscrição pública) fica no 02_etapa2_aula.sql, na versão final.
+-- Ela não é criada aqui para que rodar este arquivo de novo não desfaça a etapa 2.
 
 revoke all on function public.turma_publica(uuid) from public;
-revoke all on function public.inscrever(uuid, text, text, text, text, boolean) from public;
 grant execute on function public.turma_publica(uuid) to anon, authenticated;
-grant execute on function public.inscrever(uuid, text, text, text, text, boolean) to anon, authenticated;
 grant execute on function public.usuario_disponivel(text) to anon, authenticated;
 
 -- ----------------------------------------------------------------- Discord
