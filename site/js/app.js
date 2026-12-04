@@ -1385,7 +1385,7 @@ async function telaEquipe(app) {
   app.append(el('div', { class: 'kpis', style: { marginBottom: '16px' } }, [['Ativos', S.perfis.filter(p => p.status === 'ATIVO').length], aprova && ['Aguardando aprovação', pend.length], ...S.areas.map(a => ['Equipe · ' + a.nome, S.membros.filter(m => m.area_id === a.id).length])].filter(Boolean).map(([t, v]) => kpi(t, v))));
   const tb = el('tbody');
   app.append(el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Nome', 'Passaporte', 'Situação', ...S.areas.map(a => a.nome), coord() ? 'Coordenação' : null, ''].filter(Boolean).map(h => el('th', { text: h })))), tb)));
-  app.append(el('p', { class: 'small muted', style: { marginTop: '10px' }, text: 'Cada pessoa recebe um perfil de permissão em cada área. O botão ⚙ dá ou tira permissões só daquela pessoa, naquela área. '
+  app.append(el('p', { class: 'small muted', style: { marginTop: '10px' }, text: 'Cada pessoa recebe um perfil de permissão em cada área (escolha no seletor da coluna da área). Depois, o botão ⚙ ao lado dá ou tira permissões só daquela pessoa, naquela área. Quem é da Coordenação Geral tem todas as permissões e não precisa de perfil. '
     + (coord() ? 'Os perfis (Supervisor, Instrutor, Estagiário e os que você criar) são editados em Perfis de permissão.' : 'Você só atribui perfis e permissões que você também tem, e não nomeia quem monta equipe: isso é da Coordenação Geral.') }));
 
   // as mesmas regras do banco (posso_atribuir / posso_mexer_membro), para a tela já mostrar só o que é possível
@@ -1399,7 +1399,7 @@ async function telaEquipe(app) {
     S.perfis.filter(p => !qy || [p.nome, p.usuario, p.passaporte].some(x => String(x || '').toLowerCase().includes(qy))).sort((x, y) => ordem[x.status] - ordem[y.status] || x.nome.localeCompare(y.nome)).forEach(p => {
       const st = { ATIVO: ['p-ok', 'Ativo'], PENDENTE: ['p-warn', 'Aguardando'], BLOQUEADO: ['p-bad', 'Bloqueado'] }[p.status];
       const eu = p.id === S.eu.id;
-      const tr = el('tr', {}, el('td', {}, el('strong', { text: `${p.patente} ${p.nome}` }), el('span', { class: 'sub', text: `@${p.usuario}${p.discord_id ? ' · Discord ✓' : ''}` })),
+      const tr = el('tr', {}, el('td', {}, el('strong', { text: `${p.patente} ${p.nome}` }), el('span', { class: 'sub', text: `@${p.usuario}${p.discord_id ? ' · Discord ✓' : ''}${eu ? ' · você' : ''}${p.coordenador ? ' · todas as permissões' : ''}` })),
         el('td', { class: 'mono', text: p.passaporte || '—' }), el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] })));
       S.areas.forEach(a => {
         const m = membroDe(p.id, a.id);
@@ -1410,8 +1410,11 @@ async function telaEquipe(app) {
           try { await db.definirMembro(p.id, a.id, s.value || null); S.membros = await db.membros(); toast(s.value ? `${p.nome}: ${tplDe(s.value).nome} em ${a.nome}${personalizado(m) ? ' (ajustes individuais zerados)' : ''}` : `${p.nome} saiu de ${a.nome}`); desenhar(); }
           catch (e) { toast(msg(e)); desenhar(); }
         });
-        const aj = m ? el('button', { class: 'btn sm ' + (personalizado(m) ? 'acc' : 'ghost'), type: 'button', text: personalizado(m) ? '⚙ ajustado' : '⚙', disabled: !pode,
-          title: `Personalizar as permissões de ${p.nome} em ${a.nome}`, 'aria-label': `Personalizar as permissões de ${p.nome} em ${a.nome}`, onclick: () => personalizarMembro(p, a, m, cabe, async () => { S.membros = await db.membros(); desenhar(); }) }) : null;
+        const porque = eu ? (coord() ? 'Você é da Coordenação Geral e já tem todas as permissões.' : 'Ninguém altera as próprias permissões.')
+          : p.status !== 'ATIVO' ? 'Aprove o acesso desta pessoa primeiro.' : !m ? 'Escolha um perfil nesta área primeiro; depois o ⚙ ajusta as permissões só desta pessoa.'
+          : !pode ? 'Você não pode alterar as permissões desta pessoa.' : `Personalizar as permissões de ${p.nome} em ${a.nome}`;
+        const aj = el('button', { class: 'btn sm ' + (personalizado(m) ? 'acc' : 'ghost'), type: 'button', text: personalizado(m) ? '⚙ ajustado' : '⚙', disabled: !(m && pode),
+          title: porque, 'aria-label': porque, onclick: () => personalizarMembro(p, a, m, cabe, async () => { S.membros = await db.membros(); desenhar(); }) });
         tr.append(el('td', {}, el('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } }, s, aj)));
       });
       if (coord()) {
