@@ -26,6 +26,7 @@ supabase/01_etapa1.sql   banco: tabelas, permissões, Discord e lembretes
 2. Vá em **SQL Editor → New query**, cole todo o arquivo `supabase/01_etapa1.sql` e clique em **Run**.
    - O resultado deve ser "Success. No rows returned".
    - Pode rodar de novo sem perder dados.
+   - Depois rode também `supabase/02_permissoes.sql`, que libera as tabelas para quem está logado. Projetos novos do Supabase não liberam isso sozinhos.
 3. **Authentication → Sign In / Providers → Email**:
    - deixe **Enable Email provider** ligado;
    - **desligue "Confirm email"** e salve.
