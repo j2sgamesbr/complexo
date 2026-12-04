@@ -1,3 +1,4 @@
+# Publica a pasta site/ no GitHub Pages (Settings > Pages > Source: GitHub Actions).
 name: Publicar site no GitHub Pages
 on:
   push:
