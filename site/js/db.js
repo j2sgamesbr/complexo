@@ -182,7 +182,7 @@ function demoDB() {
   function semente() {
     const A = { cursos: uuid(), academy: uuid() };
     const P = { coord: uuid(), sup: uuid(), inst: uuid(), inst2: uuid(), est: uuid(), pend: uuid() };
-    const C = { acomp: uuid(), mod: uuid(), acad: uuid() };
+    const C = { acomp: uuid(), mod: uuid(), moto: uuid(), acad: uuid() };
     const perfis = [
       { id: P.coord, usuario: 'marreta', nome: 'Marreta', patente: 'Cabo', passaporte: '11323', discord_id: '', coordenador: true, status: 'ATIVO' },
       { id: P.sup, usuario: 'bloom', nome: 'Juliana Bloom', patente: '2º Sargento', passaporte: '2201', discord_id: '', coordenador: false, status: 'ATIVO' },
@@ -210,7 +210,7 @@ function demoDB() {
 
     // conteúdo dos cursos (o mesmo da plataforma antiga)
     const materiais = [], questoes = [], criterios = [];
-    [['ACOMP', C.acomp], ['MODMAP', C.mod]].forEach(([sig, cid]) => {
+    [['ACOMP', C.acomp], ['MODMAP', C.mod], ['MOTO', C.moto]].forEach(([sig, cid]) => {
       CONTEUDO[sig].materiais.forEach(m => materiais.push({ id: uuid(), curso_id: cid, ativo: true, ...m }));
       CONTEUDO[sig].questoes.forEach(q => questoes.push({ id: uuid(), curso_id: cid, ativa: true, ...q }));
       CONTEUDO[sig].criterios.forEach(c => criterios.push({ id: uuid(), curso_id: cid, ...c }));
@@ -276,6 +276,7 @@ function demoDB() {
       cursos: [
         { id: C.acomp, area_id: A.cursos, nome: 'Curso de Acompanhamento', sigla: 'ACOMP', descricao: 'Procedimentos de acompanhamento (10-80) do BPE.', duracao_min: 60, vagas_padrao: 10, cor: '#b87a0a', ativo: true, nota_minima: 7, mostrar_nota: false },
         { id: C.mod, area_id: A.cursos, nome: 'Modulação e Mapeamento', sigla: 'MODMAP', descricao: 'Como modular no rádio: acompanhamento, troca de veículo, crise, códigos 10, códigos de patrulha e referências de localização.', duracao_min: 60, vagas_padrao: 12, cor: '#2a5aa8', ativo: true, nota_minima: 7, mostrar_nota: false },
+        { id: C.moto, area_id: A.cursos, nome: 'Pilotagem e Condução Operacional · Motor Unit', sigla: 'MOTO', descricao: 'Manual da Motor Unit: conduta, princípios de segurança, pilotagem operacional, patrulha, condução defensiva, abordagem e comunicação via rádio em Bahamas.', duracao_min: 60, vagas_padrao: 10, cor: '#3c7a4a', ativo: true, nota_minima: 7, mostrar_nota: false },
         { id: C.acad, area_id: A.academy, nome: 'Integração de Recrutas', sigla: 'INT', descricao: 'Exemplo de curso da Academy.', duracao_min: 90, vagas_padrao: 20, cor: '#1f7a4d', ativo: true, nota_minima: 6, mostrar_nota: true },
       ],
       modelos_anuncio: [{ id: uuid(), area_id: null, curso_id: null, nome: 'Anúncio padrão de curso', padrao: true, atualizado_em: agora(), conteudo: '# 📢 {curso}\n**{area} · Batalhão de Polícia Estadual**\n\n🗓️ **Data:** {data_discord}\n⏰ **Começa:** {relativo}\n👮 **Instrutor:** {instrutor}\n📍 **Local:** {local}\n🎟️ **Vagas:** {vagas}\n\n{descricao}\n\n✅ **Confirme sua presença:** {link}\n-# Informe seu ID do Discord na inscrição para ser marcado nos lembretes de 30 e 10 minutos antes.' }],

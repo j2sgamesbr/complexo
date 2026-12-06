@@ -55,7 +55,8 @@ Rodar à mão no **Supabase → SQL Editor**, um arquivo de cada vez, nesta orde
 3. `03_gerador_ro.sql`: cadastro com senha e controle do Gerador de R.O.
 4. `04_editor_cursos.sql`: histórico de alterações, imagens (Storage), duplicar curso.
 5. `05_perfis_permissao.sql`: perfis de permissão e exclusão de pessoas. **Ele reescreve as regras de segurança do 01 ao 04.**
-6. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
+6. `06_curso_motor_unit.sql`: só dados. Cria o curso **Pilotagem e Condução Operacional · Motor Unit** (sigla `MOTO`) com material, avaliação teórica e prática. Só insere o que ainda não existe, e não precisa rodar o 99 depois dele.
+7. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
 
 Regra: **se rodar de novo qualquer arquivo anterior, rode em seguida os arquivos posteriores até o 99.** Todos podem ser rodados de novo sem perder dados.
 
@@ -102,6 +103,12 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - **responsivo**: 3 colunas em tela larga, 2 colunas com faixa de etapas em tela média e, no celular, abas Preencher/Relatório com o botão Copiar fixo embaixo;
    - **Configurações em abas com formulários** (Meus dados, Unidades com emotes, Ocorrências, Código Penal, Regiões), com "Editar como texto" para quem prefere colar listas.
    - O texto gerado, o `gerador_ro_cfg_v1` e os pontos que o `ro-acesso.js` usa (`#btnCopy`, `[data-copy]`, `#pmF`, `#occBox`, `#btnNovo` dentro do `header`) não mudaram. Conferido com 9 cenários antes/depois: texto idêntico.
+9. **Curso da Motor Unit** (06/12/2026), feito a partir do PDF "Manual de Pilotagem e Condução Operacional · Motor Unit", no mesmo padrão do Acompanhamento:
+   - 9 seções de material, incluindo a tabela de princípios de segurança;
+   - 20 questões de 4 alternativas, embaralhadas como nas outras provas;
+   - prática com 4 critérios iniciais: Rampas (5 rampas × 3 chances), Pilotagem e condução defensiva (queda ou colisão elimina), Patrulha/deslocamento/abordagem, e Comunicação via rádio. Podem ser ajustados no editor.
+   - O conteúdo também entrou no modo demonstração (`conteudo-demo.js` e `db.js`).
+   - **Para curso novo a partir de apostila:** gerar um SQL só de dados, no mesmo formato do `06`, com guarda `not exists` pela sigla.
 
 ## 4. Decisões que valem daqui para frente
 
