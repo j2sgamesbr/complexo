@@ -9,7 +9,7 @@ Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 - **Agenda:** programação de turmas com detecção de choque de horário. Anúncio para o Discord com modelos editáveis, prévia e postagem pelo webhook. Lembretes automáticos 30 e 10 minutos antes.
 - **Inscrição:** link público, lista de inscritos em tempo real.
 - **Aula:** presença, liberação do conteúdo e da avaliação teórica (embaralhada por aluno, corrigida no servidor), avaliação prática (checklist ou repetição), nova tentativa, resultado no Discord.
-- **Conteúdo dos cursos:** material de estudo, questões e critérios práticos editáveis pela supervisão e pela coordenação. Tem barra de formatação, imagens e vídeos do YouTube, histórico com restauração, duplicar curso e importação de material do Word. O conteúdo da plataforma antiga (Acompanhamento e Modulação e Mapeamento) já vem migrado.
+- **Conteúdo dos cursos:** material de estudo, questões e critérios práticos editáveis pela supervisão e pela coordenação. Tem barra de formatação, imagens e vídeos do YouTube, histórico com restauração, duplicar curso e importação de material do Word. O conteúdo da plataforma antiga (Acompanhamento e Modulação e Mapeamento) já vem migrado, e o curso de **Pilotagem e Condução Operacional · Motor Unit** já vem com material, prova teórica e prática.
 - **Relatórios:** indicadores, alunos por mês, aprovação por curso, instrutores, questões com mais erros, avaliação prática, histórico de cada aluno e exportação em CSV, conforme a permissão de cada um.
 - **Gerador de R.O.:** entrada com passaporte e senha pessoal, criada no primeiro acesso (com patente e nome). Cada acesso e cada relatório copiado ficam registrados para a Coordenação.
 
@@ -34,7 +34,8 @@ supabase/                arquivos do banco, em ordem
    3. `supabase/03_gerador_ro.sql`: cadastro com senha e controle de uso do Gerador de R.O.
    4. `supabase/04_editor_cursos.sql`: histórico de alterações, imagens do material (Storage) e duplicar curso.
    5. `supabase/05_perfis_permissao.sql`: perfis de permissão (o que cada pessoa pode fazer, por área) e exclusão de pessoas. Ele redefine as regras de segurança dos arquivos anteriores.
-   6. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
+   6. `supabase/06_curso_motor_unit.sql`: cria o curso da Motor Unit (material, 20 questões e 4 critérios práticos). Só insere o que ainda não existe.
+   7. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
    Todos podem ser rodados de novo sem perder dados. Ao rodar de novo, mantenha a ordem.
 3. **Authentication → Sign In / Providers → Email**:

@@ -4,7 +4,7 @@ Registro do que foi construído, das decisões tomadas e do que falta, para dar 
 Leia junto com o `README.md`, que é o manual de instalação e de uso.
 
 Responsável: **Marreta | @J2Sgames** (Coordenação Geral).
-Última atualização: **04/12/2026**.
+Última atualização: **06/12/2026**.
 
 ---
 
@@ -68,7 +68,7 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
 - **Authentication → URL Configuration → Site URL**: `https://j2sgamesbr.github.io/complexo/`.
 - **Allow new users to sign up**: ligado. O primeiro cadastro virou Coordenação Geral (Marreta, passaporte 11323).
 
-## 3. Linha do tempo (04/12/2026)
+## 3. Linha do tempo (04 a 06/12/2026)
 
 1. **Etapa 1 publicada.** O repositório foi montado na pasta `plataforma`, com o site em `site/` e o deploy pelo workflow. O README original mandava publicar a raiz, onde não há `index.html`.
    - Chave publishable no `config.js` e supabase-js `@2`.
@@ -108,6 +108,8 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - 20 questões de 4 alternativas, embaralhadas como nas outras provas;
    - prática com 4 critérios iniciais: Rampas (5 rampas × 3 chances), Pilotagem e condução defensiva (queda ou colisão elimina), Patrulha/deslocamento/abordagem, e Comunicação via rádio. Podem ser ajustados no editor.
    - O conteúdo também entrou no modo demonstração (`conteudo-demo.js` e `db.js`).
+   - **SQL rodado no Supabase em 06/12/2026**, com a conferência certa: 9 materiais, 20 questões e 4 critérios.
+   - Falta: a equipe da Motor Unit revisar o conteúdo e ajustar os critérios práticos no editor.
    - **Para curso novo a partir de apostila:** gerar um SQL só de dados, no mesmo formato do `06`, com guarda `not exists` pela sigla.
 
 ## 4. Decisões que valem daqui para frente
@@ -143,6 +145,7 @@ As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos n
 
 - [ ] Testar os perfis com uma pessoa real (instrutor ou estagiário logado) e confirmar que ela vê só o que deve.
 - [x] Melhorar o ambiente do Gerador de R.O. (feito em 04/12/2026, item 8 da linha do tempo).
+- [ ] Revisar com a Motor Unit o conteúdo e os critérios práticos do curso MOTO (quantidade de rampas, pontos, o que elimina).
 - [ ] Opcional: mostrar o link curto do gerador no campo "Link para divulgar" da tela do Gerador de R.O. no painel.
 - [ ] Opcional: criar conta no TinyURL ou no Bitly para ter links editáveis e contagem de cliques.
 
