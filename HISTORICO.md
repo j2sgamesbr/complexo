@@ -4,7 +4,7 @@ Registro do que foi construído, das decisões tomadas e do que falta, para dar 
 Leia junto com o `README.md`, que é o manual de instalação e de uso.
 
 Responsável: **Marreta | @J2Sgames** (Coordenação Geral).
-Última atualização: **06/12/2026**.
+Última atualização: **09/12/2026**.
 
 ---
 
@@ -68,7 +68,7 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
 - **Authentication → URL Configuration → Site URL**: `https://j2sgamesbr.github.io/complexo/`.
 - **Allow new users to sign up**: ligado. O primeiro cadastro virou Coordenação Geral (Marreta, passaporte 11323).
 
-## 3. Linha do tempo (04 a 06/12/2026)
+## 3. Linha do tempo (04 a 09/12/2026)
 
 1. **Etapa 1 publicada.** O repositório foi montado na pasta `plataforma`, com o site em `site/` e o deploy pelo workflow. O README original mandava publicar a raiz, onde não há `index.html`.
    - Chave publishable no `config.js` e supabase-js `@2`.
@@ -112,6 +112,24 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - Falta: a equipe da Motor Unit revisar o conteúdo e ajustar os critérios práticos no editor.
    - **Para curso novo a partir de apostila:** gerar um SQL só de dados, no mesmo formato do `06`, com guarda `not exists` pela sigla.
 
+10. **Prévia do aluno** (09/12/2026), conforme o `PROPOSTA_PREVIA_ALUNO.md`. Tela `#/previa/<curso>[?turma=&etapa=]`, que percorre a jornada do aluno com as **telas reais** da página do aluno, sem salvar nada:
+   - **Entradas:** "👁 Prévia do aluno" no curso, "👁 Prévia" no Editor de cursos e "Prévia do que o aluno vai ver" na turma agendada (essa usa os dados reais da turma). O antigo "Ver como o aluno vê" abre a prévia já no Material.
+   - **8 etapas:** anúncio no Discord, inscrição (envio simulado), aguardando presença, presença confirmada, material liberado, avaliação teórica (embaralhada, com "Embaralhar de novo"), resultado (cenários Aprovado / Reprovado / Nova tentativa / a prova enviada na prévia, mais a conferência das respostas "só na prévia") e avaliação prática na visão do avaliador, sem Salvar.
+   - **Moldura:** a página do aluno abre num iframe em `inscricao.html?previa=<curso>`, com faixa "PRÉVIA · nada é salvo nem enviado", seletor Computador / Celular (390 px) e o tema do painel valendo lá dentro.
+   - **Revisão do curso** com avisos automáticos: tópicos ocultos ou vazios, imagem/vídeo com endereço inválido, 0 ou menos de 10 questões, alternativa vazia ou repetida, pergunta repetida, critério sem itens ou que nunca soma pontos. Cada aviso abre o item no editor.
+   - **Código:**
+     - `inscricao.js` separou a fonte de dados (`fonte`) e a memória do aluno (`memoria`). No modo real, o comportamento é o de antes.
+     - `db.previaCurso` é uma função só, montada com as leituras que já existiam, e vale para o banco e para a demonstração.
+     - O formulário da prática virou `formPratica`, usado pela aula e pela prévia.
+   - **Sem SQL novo** e sem mudança nas regras de segurança.
+   - Testado no modo demonstração:
+     - nenhuma inscrição, prova ou avaliação gravada durante a prévia;
+     - `bpe_aluno`, `bpe_inscrito` e `bpe_minhas` intactos;
+     - a correção bate com o gabarito;
+     - sem rolagem lateral a 390 px;
+     - quem não tem permissão não vê o botão e recebe o aviso;
+     - a página real do aluno e o lançamento da prática na aula funcionam como antes.
+
 ## 4. Decisões que valem daqui para frente
 
 - **Permissões:**
@@ -125,6 +143,11 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
   - ser usada nas regras.
 - **Gerador de R.O.:** entrada por passaporte e senha. O aparelho lembra o login até a pessoa clicar em "sair".
 - **Textos para o usuário** em português claro, sem jargão técnico.
+- **Prévia do aluno:**
+  - Só funciona com a sessão da equipe (`conteudo.ver` ou `cursos.editar` na área do curso).
+  - **Não criar função pública (anon) para ela**, porque exporia o gabarito.
+  - Em prévia, a página do aluno não usa o `localStorage` do aluno, não liga a atualização automática e corrige a prova no navegador. O fluxo real continua 100% no servidor.
+  - Mudou a página do aluno? Confira também a prévia: são as mesmas telas.
 
 ## 5. Como trabalhar no projeto
 
@@ -145,7 +168,8 @@ As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos n
 
 - [ ] Testar os perfis com uma pessoa real (instrutor ou estagiário logado) e confirmar que ela vê só o que deve.
 - [x] Melhorar o ambiente do Gerador de R.O. (feito em 04/12/2026, item 8 da linha do tempo).
-- [ ] Revisar com a Motor Unit o conteúdo e os critérios práticos do curso MOTO (quantidade de rampas, pontos, o que elimina).
+- [ ] Revisar com a Motor Unit o conteúdo e os critérios práticos do curso MOTO (quantidade de rampas, pontos, o que elimina). A **Prévia do aluno** ajuda: dá para fazer a prova e marcar a prática sem gravar nada.
+- [ ] Testar a Prévia do aluno no site publicado com um instrutor real (no banco de verdade as regras de leitura são as do `05`).
 - [ ] Opcional: mostrar o link curto do gerador no campo "Link para divulgar" da tela do Gerador de R.O. no painel.
 - [ ] Opcional: criar conta no TinyURL ou no Bitly para ter links editáveis e contagem de cliques.
 

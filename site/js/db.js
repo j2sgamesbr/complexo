@@ -567,3 +567,40 @@ function demoDB() {
 }
 
 export const db = DEMO ? demoDB() : supabaseDB();
+
+/* Prévia do aluno: só leitura, com a sessão da equipe. Vale para o banco e para a demonstração,
+ * porque usa as mesmas funções de leitura do painel. As regras do banco (05_perfis_permissao.sql)
+ * só entregam material, questões (com gabarito) e critérios a quem tem conteudo.ver ou cursos.editar:
+ * por isso não existe uma função pública (anon) para a prévia. */
+db.previaCurso = async (cursoId, turmaId) => {
+  const eu = await db.meuPerfil().catch(() => null);
+  if (!eu || eu.status !== 'ATIVO') return { erro: 'sessao' };
+  const [cursos, areas, membros, tpls] = await Promise.all([db.cursos(), db.areas(), db.membros(), db.permPerfis()]);
+  const curso = cursos.find(c => c.id === cursoId);
+  if (!curso) return { erro: 'curso' };
+  const perms = new Set();
+  membros.filter(m => m.perfil_id === eu.id && m.area_id === curso.area_id).forEach(m => {
+    const t = tpls.find(x => x.id === m.perfil_permissao_id);
+    [...(t ? t.permissoes : []), ...(m.extras || [])].forEach(p => perms.add(p)); (m.removidas || []).forEach(p => perms.delete(p));
+  });
+  if (!eu.coordenador && !perms.has('conteudo.ver') && !perms.has('cursos.editar')) return { erro: 'permissao' };
+  const porOrdem = (a, b) => (a.ordem || 0) - (b.ordem || 0);
+  const [mats, qs, crs, modelos] = await Promise.all([db.materiais(cursoId), db.questoes(cursoId), db.criterios(cursoId), db.modelos().catch(() => [])]);
+  let turma = null;
+  if (turmaId) {
+    const t = await db.turma(turmaId).catch(() => null);
+    if (t && t.curso_id === cursoId) {
+      const [perfis, cont] = await Promise.all([db.perfis().catch(() => []), db.contagem([t.id]).catch(() => ({}))]);
+      const p = perfis.find(x => x.id === t.instrutor_id);
+      turma = { ...t, instrutor: p ? `${p.patente} ${p.nome}`.trim() : '—', confirmados: cont[t.id] || 0 };
+    }
+  }
+  // mesmo critério do painel (modelosPara): do curso > da área > geral; o padrão vem antes
+  const peso = (m) => (m.curso_id ? 4 : m.area_id ? 2 : 0) + (m.padrao ? 1 : 0);
+  const modelo = modelos.filter(m => m.curso_id === cursoId || (!m.curso_id && m.area_id === curso.area_id) || (!m.curso_id && !m.area_id)).sort((x, y) => peso(y) - peso(x))[0] || null;
+  return {
+    eu, curso, area: areas.find(a => a.id === curso.area_id) || { nome: '' }, modelo, turma,
+    materiais: mats.filter(m => m.ativo).sort(porOrdem), questoes: qs.filter(q => q.ativa).sort(porOrdem), criterios: crs.filter(c => c.ativo).sort(porOrdem),
+    todos: { materiais: mats.slice().sort(porOrdem), questoes: qs.slice().sort(porOrdem), criterios: crs.slice().sort(porOrdem) },
+  };
+};

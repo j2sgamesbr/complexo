@@ -1,6 +1,6 @@
 import { db, DEMO } from './db.js?v=dev';
 import { VARIAVEIS, preencher, renderDiscord, FERRAMENTAS, EMOJIS, aplicar, fmtData, fmtHora } from './discord.js?v=dev';
-import { renderConteudo, montarMaterial, AJUDA_MATERIAL, calcPratica, situacaoAluno, SIT_PILL, SIT_TXT, fmtNota, semMarcas } from './aula.js?v=dev';
+import { renderConteudo, AJUDA_MATERIAL, calcPratica, situacaoAluno, SIT_PILL, SIT_TXT, fmtNota, semMarcas } from './aula.js?v=dev';
 
 /* ================================================================ base */
 const CFG = window.BPE_CONFIG || {};
@@ -215,9 +215,10 @@ function rotear() {
   const [caminho, qs] = (location.hash.slice(2) || 'agenda').split('?');
   const q = new URLSearchParams(qs || '');
   const [rota, id] = caminho.split('/');
-  marcarNav({ curso: (S.areas.some(a => temPerm('cursos.editar', a.id)) ? 'editor' : 'cursos'), turma: 'agenda', programar: 'agenda' }[rota] || rota);
+  const navCurso = S.areas.some(a => temPerm('cursos.editar', a.id)) ? 'editor' : 'cursos';
+  marcarNav({ curso: navCurso, previa: navCurso, turma: 'agenda', programar: 'agenda' }[rota] || rota);
   const app = $('#app');
-  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
+  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, previa: telaPrevia, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
   // monta a tela fora da página e só troca se ainda for a navegação mais recente
   const seq = ++rotaSeq, box = el('div');
   Promise.resolve().then(() => (telas[rota] || telaAgenda)(box, id, q))
@@ -540,6 +541,7 @@ async function telaTurma(app, id, q) {
       }, podePostar ? el('div', { class: 'stack', style: { gap: '6px' } }, el('label', { class: 'check' }, avisar, 'Avisar no canal do Discord'), aviso) : null);
     } }));
   }
+  if (t.status === 'AGENDADA' && (conduzo(t) || podeEditar) && podeVerConteudo(a)) acoes.append(el('a', { class: 'btn ghost sm', href: linkPrevia(c.id, { turma: t.id }), text: '👁 Prévia do que o aluno vai ver' }));
   if (podeEditar && t.status === 'AGENDADA' && ini < new Date()) acoes.append(el('button', { class: 'btn sm', type: 'button', text: 'Marcar como concluída', onclick: async () => { await db.salvarTurma({ id: t.id, status: 'CONCLUIDA' }); toast('Turma concluída'); rotear(); } }));
   if (temPerm('turmas.gerir_area', a)) acoes.append(el('button', { class: 'btn danger sm', type: 'button', text: 'Excluir', onclick: () => confirmar(painelInfo, 'Excluir a turma e todas as inscrições dela? Isso não pode ser desfeito.', 'Sim, excluir', async () => { await db.excluirTurma(t.id); toast('Turma excluída'); location.hash = '#/agenda'; }) }));
 
@@ -748,40 +750,18 @@ async function painelAula(t, { podeEditar, podePostar }) {
     const regs = avals.filter(a => a.inscricao_id === i.id && a.criterio_id === cr.id).sort((a, b) => a.tentativa - b.tentativa);
     const ult = regs[regs.length - 1];
     let tentativa = ult ? ult.tentativa : 1;
-    const reg = ult ? JSON.parse(JSON.stringify(ult.registro || {})) : {};
-    const cfg = cr.config || {};
-    const viva = el('div', { class: 'nota-viva' }), corpo = el('div', { class: 'stack' }), err = el('div', { class: 'err' });
+    const form = formPratica(cr, ult ? ult.registro : {});
+    const reg = form.registro, err = el('div', { class: 'err' });
     const obs = el('textarea', { rows: '2', placeholder: 'Observações (opcional)' }); obs.value = reg.obs || '';
-    const atual = () => calcPratica(cr, reg);
-    const pintar = () => { const r = atual(); viva.textContent = ''; viva.append(...[el('b', { text: fmtNota(r.nota) }), el('span', { class: 'pill ' + SIT_PILL[r.situacao], text: SIT_TXT[r.situacao] }), r.elim ? el('span', { class: 'small', style: { color: 'var(--bad)' }, text: 'Item eliminatório não cumprido' }) : null, el('span', { class: 'small muted', text: `mínimo ${fmtNota(cr.nota_minima)}` })].filter(Boolean)); };
-    if (cr.tipo === 'repeticao') {
-      reg.grade = reg.grade || [];
-      const res = cfg.resultados || [], itens = Number(cfg.itens) || 0, ch = Number(cfg.chances) || 1;
-      const tbody = el('tbody');
-      for (let k = 0; k < itens; k++) {
-        reg.grade[k] = reg.grade[k] || [];
-        tbody.append(el('tr', {}, el('td', { text: `${cfg.rotuloItem || 'Item'} ${k + 1}` }), Array.from({ length: ch }, (_, j) => {
-          const s = el('select', { 'aria-label': `${cfg.rotuloItem || 'Item'} ${k + 1}, chance ${j + 1}`, onchange: (e) => { reg.grade[k][j] = e.target.value === '' ? null : Number(e.target.value); pintar(); } }, opt('', '—'), res.map((r, ri) => opt(String(ri), `${r.rotulo} (${r.pct}%)`, reg.grade[k][j] === ri)));
-          return el('td', {}, s);
-        })));
-      }
-      corpo.append(el('p', { class: 'small muted', text: `Vale o melhor resultado de cada ${(cfg.rotuloItem || 'item').toLowerCase()}, com desconto de ${cfg.desconto || 0}% por chance extra usada.` }),
-        el('div', { class: 'grade' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', { text: '' }), Array.from({ length: ch }, (_, j) => el('th', { text: `${j + 1}ª chance` })))), tbody)));
-    } else {
-      reg.marcados = reg.marcados || [];
-      corpo.append(el('div', { class: 'stack', style: { gap: '8px' } }, (cfg.criterios || []).map((it, k) => el('label', { class: 'check' },
-        el('input', { type: 'checkbox', checked: reg.marcados[k] ? 'checked' : null, onchange: (e) => { reg.marcados[k] = e.target.checked; pintar(); } }),
-        el('span', {}, it.rotulo, el('span', { class: 'small muted', text: ` · ${it.pontos} pt${it.pontos > 1 ? 's' : ''}` }), it.elim ? el('span', { class: 'pill p-bad', style: { marginLeft: '6px' }, text: 'eliminatório' }) : null)))));
-    }
     const tentTxt = el('span', { class: 'small muted' });
     const pintaTent = () => { tentTxt.textContent = `${tentativa}ª tentativa${ult && tentativa === ult.tentativa ? ` · lançada por ${nomeP(ult.avaliador_id)} em ${new Date(ult.criado_em).toLocaleString('pt-BR')}` : ''}`; };
-    pintaTent(); pintar();
+    pintaTent();
     abrirSheet(el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Avaliação prática' }), el('h2', { text: `${cr.nome} · ${i.patente} ${i.nome}` }), tentTxt),
       cr.instrucoes ? el('div', { class: 'note n-info' }, el('b', { text: 'Instruções' }), el('span', { text: cr.instrucoes })) : null,
-      corpo, obs, viva, err,
+      form.corpo, obs, form.viva, err,
       el('div', { class: 'row' },
         el('button', { class: 'btn acc', type: 'button', text: 'Salvar avaliação', onclick: async () => {
-          const r = atual(); reg.obs = obs.value.trim();
+          const r = form.resultado(); reg.obs = obs.value.trim();
           try { await db.salvarAvaliacao({ inscricao_id: i.id, turma_id: t.id, criterio_id: cr.id, tentativa, nota: r.nota, situacao: r.situacao, eliminado: r.elim, registro: reg }); fecharSheet(); toast('Avaliação salva'); recarregar(); } catch (e) { err.textContent = msg(e); }
         } }),
         ult && ult.situacao === 'REPROVADO' && tentativa === ult.tentativa ? el('button', { class: 'btn ghost', type: 'button', text: 'Lançar como nova tentativa', onclick: (e) => { tentativa = ult.tentativa + 1; pintaTent(); e.target.remove(); } }) : null,
@@ -794,6 +774,194 @@ async function painelAula(t, { podeEditar, podePostar }) {
   }
   await recarregar();
   return { box, resumo, recarregar };
+}
+
+/* Formulário de um critério prático (checklist ou repetição), com a nota ao vivo pelo calcPratica.
+ * Usado na aula (painelAula → avaliar, que salva) e na prévia do aluno (que não salva). */
+function formPratica(cr, registro = {}, { onChange } = {}) {
+  const reg = JSON.parse(JSON.stringify(registro || {}));
+  const cfg = cr.config || {};
+  const viva = el('div', { class: 'nota-viva' }), corpo = el('div', { class: 'stack' });
+  const resultado = () => calcPratica(cr, reg);
+  const pintar = () => {
+    const r = resultado(); viva.textContent = '';
+    viva.append(...[el('b', { text: fmtNota(r.nota) }), el('span', { class: 'pill ' + SIT_PILL[r.situacao], text: SIT_TXT[r.situacao] }), r.elim ? el('span', { class: 'small', style: { color: 'var(--bad)' }, text: 'Item eliminatório não cumprido' }) : null, el('span', { class: 'small muted', text: `mínimo ${fmtNota(cr.nota_minima)}` })].filter(Boolean));
+    if (onChange) onChange(r);
+  };
+  if (cr.tipo === 'repeticao') {
+    reg.grade = reg.grade || [];
+    const res = cfg.resultados || [], itens = Number(cfg.itens) || 0, ch = Number(cfg.chances) || 1;
+    const tbody = el('tbody');
+    for (let k = 0; k < itens; k++) {
+      reg.grade[k] = reg.grade[k] || [];
+      tbody.append(el('tr', {}, el('td', { text: `${cfg.rotuloItem || 'Item'} ${k + 1}` }), Array.from({ length: ch }, (_, j) => {
+        const s = el('select', { 'aria-label': `${cfg.rotuloItem || 'Item'} ${k + 1}, chance ${j + 1}`, onchange: (e) => { reg.grade[k][j] = e.target.value === '' ? null : Number(e.target.value); pintar(); } }, opt('', '—'), res.map((r, ri) => opt(String(ri), `${r.rotulo} (${r.pct}%)`, reg.grade[k][j] === ri)));
+        return el('td', {}, s);
+      })));
+    }
+    corpo.append(el('p', { class: 'small muted', text: `Vale o melhor resultado de cada ${(cfg.rotuloItem || 'item').toLowerCase()}, com desconto de ${cfg.desconto || 0}% por chance extra usada.` }),
+      el('div', { class: 'grade' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', { text: '' }), Array.from({ length: ch }, (_, j) => el('th', { text: `${j + 1}ª chance` })))), tbody)));
+  } else {
+    reg.marcados = reg.marcados || [];
+    corpo.append(el('div', { class: 'stack', style: { gap: '8px' } }, (cfg.criterios || []).map((it, k) => el('label', { class: 'check' },
+      el('input', { type: 'checkbox', checked: reg.marcados[k] ? 'checked' : null, onchange: (e) => { reg.marcados[k] = e.target.checked; pintar(); } }),
+      el('span', {}, it.rotulo, el('span', { class: 'small muted', text: ` · ${it.pontos} pt${it.pontos > 1 ? 's' : ''}` }), it.elim ? el('span', { class: 'pill p-bad', style: { marginLeft: '6px' }, text: 'eliminatório' }) : null)))));
+  }
+  pintar();
+  return { corpo, viva, elemento: el('div', { class: 'stack' }, corpo, viva), resultado, registro: reg };
+}
+
+/* ============================================================ prévia do aluno
+ * Percorre a jornada do aluno com as telas reais da página do aluno (inscricao.html?previa=…)
+ * dentro de um iframe. Nada é salvo: a página em modo prévia usa dados simulados em memória. */
+const ETAPAS_PREVIA = [
+  ['anuncio', 'Anúncio no Discord', 'Como a turma aparece no canal, com o modelo de anúncio da área.'],
+  ['inscricao', 'Inscrição', 'O formulário do link de inscrição. O envio é simulado e mostra a tela de presença confirmada.'],
+  ['espera', 'Aguardando presença', 'O aluno abriu o link na hora da aula e espera o instrutor confirmar a presença.'],
+  ['presenca', 'Presença confirmada', 'Presença marcada, conteúdo ainda fechado.'],
+  ['material', 'Material liberado', 'O material que o aluno recebe na aula: só os tópicos visíveis, na mesma ordem.'],
+  ['prova', 'Avaliação teórica', 'A prova como o aluno recebe: questões ativas, embaralhadas. O envio é corrigido aqui e não grava nada.'],
+  ['resultado', 'Resultado', 'O que o aluno vê depois de enviar. Abaixo, só na prévia, a conferência das respostas.'],
+  ['pratica', 'Avaliação prática', 'Visão do avaliador: o formulário de cada critério ativo, com a nota ao vivo. Sem botão Salvar.'],
+];
+const podeVerConteudo = (areaId) => temPerm('conteudo.ver', areaId) || temPerm('cursos.editar', areaId);
+const linkPrevia = (cursoId, extra = {}) => '#/previa/' + cursoId + (Object.keys(extra).length ? '?' + new URLSearchParams(extra) : '');
+
+async function telaPrevia(app, id, q) {
+  const c = S.cursos.find(x => x.id === id);
+  if (!c) { app.append(el('div', { class: 'note n-bad' }, el('b', { text: 'Curso não encontrado' }), el('a', { href: '#/cursos', text: 'Voltar' }))); return; }
+  if (!podeVerConteudo(c.area_id)) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'A prévia do aluno é para quem vê o material e as avaliações deste curso.' }))); return; }
+  const turmaId = q.get('turma') || '';
+  const d = await db.previaCurso(c.id, turmaId || null);
+  if (!d || d.erro) { app.append(el('div', { class: 'note n-bad' }, el('b', { text: 'Prévia indisponível' }), el('span', { text: 'Não foi possível ler o conteúdo deste curso.' }))); return; }
+  let etapa = ETAPAS_PREVIA.some(([k]) => k === q.get('etapa')) ? q.get('etapa') : 'inscricao';
+  let cenario = q.get('cenario') || 'aprovado', disp = q.get('disp') === 'celular' ? 'celular' : 'pc', pronto = false;
+
+  app.append(el('div', { class: 'head' },
+    el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `${area(c.area_id).nome} · prévia do aluno` }), el('h1', {}, el('span', { class: 'dotc', style: { '--c': c.cor } }), c.nome)),
+    el('div', { class: 'row' }, d.turma ? el('a', { class: 'btn ghost sm', href: '#/turma/' + d.turma.id, text: 'Voltar à turma' }) : null, el('a', { class: 'btn ghost sm', href: `#/curso/${c.id}`, text: 'Conteúdo do curso' }))));
+  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '14px' }, text: d.turma ? `Com os dados reais da turma de ${fmtData(new Date(d.turma.inicio))} às ${fmtHora(new Date(d.turma.inicio))}. Nada é salvo nem enviado.` : 'Com uma turma de exemplo (amanhã às 20:00, você como instrutor). Nada é salvo nem enviado.' }));
+
+  // etapas
+  const lista = el('ol', { class: 'previa-etapas' });
+  const botoes = ETAPAS_PREVIA.map(([k, t], n) => { const b = el('button', { type: 'button', 'data-e': k, onclick: () => ir(k) }, el('i', { text: String(n + 1) }), el('span', { text: t })); lista.append(el('li', {}, b)); return b; });
+
+  // moldura com a página do aluno
+  const src = new URL('inscricao.html?' + new URLSearchParams({ previa: c.id, ...(d.turma ? { turma: d.turma.id } : {}), etapa: ETAPAS_PREVIA.some(([k]) => k === etapa) && !['anuncio', 'pratica'].includes(etapa) ? etapa : 'inscricao', cenario }), location.href.split('#')[0]).href;
+  const frame = el('iframe', { src, title: 'Página do aluno em modo prévia', class: 'previa-frame' });
+  const moldura = el('div', { class: 'previa-moldura' }, frame);
+  const painelProprio = el('div', { class: 'previa-propria', hidden: true });
+  const desc = el('p', { class: 'small muted previa-desc' });
+  const extraBar = el('div', { class: 'row previa-extra' });
+  const seg = (val, txt) => el('button', { type: 'button', 'aria-pressed': String(disp === val), onclick: (e) => { disp = val; seg_.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); moldura.classList.toggle('celular', disp === 'celular'); guardarUrl(); } }, txt);
+  const seg_ = el('div', { class: 'seg', role: 'group', 'aria-label': 'Tamanho da tela' }, seg('pc', '🖥 Computador'), seg('celular', '📱 Celular'));
+  moldura.classList.toggle('celular', disp === 'celular');
+  const centro = el('div', { class: 'previa-centro' }, el('div', { class: 'row previa-barra' }, seg_, extraBar), desc, moldura, painelProprio);
+
+  app.append(el('div', { class: 'previa' },
+    el('nav', { class: 'previa-lado', 'aria-label': 'Etapas da jornada do aluno' }, el('span', { class: 'eyebrow', text: 'Jornada do aluno' }), lista),
+    centro,
+    el('aside', { class: 'previa-rev' }, revisaoCurso(c, d))));
+
+  function guardarUrl() { history.replaceState(null, '', '#/previa/' + c.id + '?' + new URLSearchParams({ ...(d.turma ? { turma: d.turma.id } : {}), etapa, ...(etapa === 'resultado' ? { cenario } : {}), ...(disp === 'celular' ? { disp } : {}) })); }
+  function enviar() { if (pronto && frame.contentWindow && !['anuncio', 'pratica'].includes(etapa)) frame.contentWindow.postMessage({ tipo: 'previa', etapa, cenario }, location.origin); }
+  function pintar() {
+    botoes.forEach(b => b.setAttribute('aria-current', String(b.dataset.e === etapa)));
+    const info = ETAPAS_PREVIA.find(([k]) => k === etapa);
+    desc.textContent = info[2];
+    extraBar.textContent = '';
+    const proprio = etapa === 'anuncio' || etapa === 'pratica';
+    moldura.hidden = proprio; painelProprio.hidden = !proprio; seg_.hidden = proprio;
+    if (etapa === 'material') { const oc = d.todos.materiais.length - d.materiais.length; desc.textContent += oc ? ` ${oc} tópico${oc > 1 ? 's ocultos não aparecem' : ' oculto não aparece'} para o aluno.` : ''; }
+    if (etapa === 'prova' && !d.questoes.length) desc.textContent = 'Este curso não tem questões ativas: o aluno não consegue fazer a avaliação teórica.';
+    if (etapa === 'resultado') {
+      const sel = el('select', { 'aria-label': 'Cenário do resultado', onchange: () => { cenario = sel.value; guardarUrl(); enviar(); } },
+        [['aprovado', 'Aprovado'], ['reprovado', 'Reprovado'], ['nova', 'Nova tentativa liberada'], ...(cenario === 'enviada' ? [['enviada', 'A prova que enviei na prévia']] : [])].map(([v, t]) => opt(v, t, v === cenario)));
+      extraBar.append(el('label', { class: 'f previa-cen' }, 'Cenário', sel));
+      if (!c.mostrar_nota) desc.textContent += ' Este curso não mostra a nota: o aluno vê só "Avaliação enviada".';
+    }
+    if (etapa === 'anuncio') desenharAnuncio();
+    if (etapa === 'pratica') desenharPratica();
+  }
+  function ir(k, cen) { etapa = k; if (cen) cenario = cen; guardarUrl(); pintar(); enviar(); }
+
+  function desenharAnuncio() {
+    painelProprio.textContent = '';
+    if (!d.modelo) { painelProprio.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem modelo de anúncio' }), el('span', { text: 'Crie um modelo em Anúncios do Discord.' }))); return; }
+    const ini = d.turma ? new Date(d.turma.inicio) : (() => { const x = new Date(); x.setDate(x.getDate() + 1); x.setHours(20, 0, 0, 0); return x; })();
+    const fim = d.turma ? new Date(d.turma.fim) : new Date(ini.getTime() + (Number(c.duracao_min) || 60) * 60000);
+    const vars = { curso: c.nome, area: area(c.area_id).nome, descricao: c.descricao, inicio: ini.toISOString(), fim: fim.toISOString(), instrutor: d.turma ? d.turma.instrutor : nomeP(S.eu.id), auxiliar: d.turma && d.turma.auxiliar_id ? nomeP(d.turma.auxiliar_id) : '', local: d.turma ? d.turma.local : '', vagas: d.turma ? d.turma.vagas : c.vagas_padrao, link: d.turma ? linkInscricao(d.turma) : new URL('inscricao.html?t=…', location.href.split('#')[0]).href, cargo_id: null };
+    const prev = el('div', { class: 'dc-corpo' }); prev.innerHTML = renderDiscord(d.turma && d.turma.anuncio ? d.turma.anuncio : preencher(d.modelo.conteudo, vars), { cargo: area(c.area_id).nome });
+    painelProprio.append(el('div', { class: 'panel stack' }, el('span', { class: 'eyebrow', text: d.turma && d.turma.anuncio ? 'Texto salvo nesta turma' : `Modelo: ${d.modelo.nome}` }),
+      el('div', { class: 'dc' }, el('div', { class: 'dc-autor' }, el('div', { class: 'dc-av' }, el('img', { src: 'img/brasao-96.png', alt: '' })),
+        el('div', { class: 'dc-corpo', style: { margin: 0 } }, el('div', { class: 'dc-nome' }, 'Plataforma BPE', el('span', { class: 'bot', text: 'APP' }), el('small', { text: `Hoje às ${fmtHora(new Date())}` })), prev)))));
+  }
+  function desenharPratica() {
+    painelProprio.textContent = '';
+    if (!d.criterios.length) { painelProprio.append(el('div', { class: 'note n-info' }, el('b', { text: 'Sem avaliação prática' }), el('span', { text: 'Nenhum critério ativo: o curso não exige avaliação prática.' }))); return; }
+    painelProprio.append(el('div', { class: 'note n-info' }, el('b', { text: 'Visão de quem avalia' }), el('span', { text: 'Marque como se estivesse avaliando um aluno: a nota e a situação mudam na hora. Nada é salvo.' })));
+    d.criterios.forEach(cr => {
+      const f = formPratica(cr, {});
+      painelProprio.append(el('section', { class: 'panel stack' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `Critério ${cr.ordem} · ${cr.tipo === 'repeticao' ? 'repetição' : 'checklist'}` }), el('h2', { text: cr.nome })),
+        cr.instrucoes ? el('div', { class: 'note n-info' }, el('b', { text: 'Instruções' }), el('span', { text: cr.instrucoes })) : null, f.corpo, f.viva));
+    });
+  }
+
+  const ouvir = (e) => {
+    if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
+    const m = e.data || {};
+    if (m.tipo === 'previa-pronta') { pronto = true; enviar(); }
+    if (m.tipo === 'previa-etapa' && ETAPAS_PREVIA.some(([k]) => k === m.etapa)) { etapa = m.etapa; if (m.cenario) cenario = m.cenario; guardarUrl(); pintar(); }
+  };
+  window.addEventListener('message', ouvir);
+  app._limpar = () => window.removeEventListener('message', ouvir);
+  pintar();
+}
+
+/* Revisão do curso: avisos automáticos para conferir conteúdo antes da primeira turma. */
+function revisaoCurso(c, d) {
+  const av = []; // [nível, texto, aba]
+  const ir = (aba) => `#/curso/${c.id}?aba=${aba}`;
+  const T = d.todos;
+  const ocultos = T.materiais.filter(m => !m.ativo).length, vazios = d.materiais.filter(m => !String(m.conteudo || '').trim());
+  if (!d.materiais.length) av.push(['erro', 'Nenhum tópico visível: o aluno não recebe material.', 'material']);
+  vazios.forEach(m => av.push(['aviso', `Tópico "${semMarcas(m.titulo)}" está vazio.`, 'material']));
+  d.materiais.forEach(m => { const f = el('div'); f.append(renderConteudo(m.conteudo)); const n = [...f.querySelectorAll('.note b')].filter(b => /endereço inválido/.test(b.textContent)).length; if (n) av.push(['erro', `"${semMarcas(m.titulo)}": ${n} imagem/vídeo com endereço inválido.`, 'material']); });
+  const qs = d.questoes;
+  if (!qs.length) av.push(['erro', 'Nenhuma questão ativa: a avaliação teórica fica bloqueada para o aluno.', 'questoes']);
+  else if (qs.length < 10) av.push(['aviso', `Só ${qs.length} questão(ões) ativa(s). Cada erro pesa ${fmtNota(10 / qs.length)} ponto(s) na nota.`, 'questoes']);
+  const vistas = new Map();
+  qs.forEach(q => {
+    const ops = (q.opcoes || []).map(o => String(o).trim()), rot = `Questão ${q.ordem}`;
+    if (ops.some(o => !o)) av.push(['erro', `${rot}: tem alternativa vazia.`, 'questoes']);
+    if (new Set(ops.filter(Boolean).map(o => o.toLowerCase())).size < ops.filter(Boolean).length) av.push(['erro', `${rot}: tem alternativas repetidas.`, 'questoes']);
+    if (!(q.correta >= 0 && q.correta < ops.length)) av.push(['erro', `${rot}: a alternativa correta não está marcada.`, 'questoes']);
+    const k = String(q.pergunta || '').trim().toLowerCase(); if (vistas.has(k)) av.push(['aviso', `${rot}: mesma pergunta da questão ${vistas.get(k)}.`, 'questoes']); else vistas.set(k, q.ordem);
+  });
+  d.criterios.forEach(cr => {
+    const cfg = cr.config || {}, rot = `Critério "${cr.nome}"`;
+    if (cr.tipo === 'repeticao') {
+      if (!(Number(cfg.itens) > 0)) av.push(['erro', `${rot}: sem itens para avaliar.`, 'pratica']);
+      if (!(cfg.resultados || []).length) av.push(['erro', `${rot}: sem resultados possíveis.`, 'pratica']);
+      else if (!(cfg.resultados || []).some(r => Number(r.pct) > 0)) av.push(['erro', `${rot}: nenhum resultado vale pontos, a nota será sempre 0.`, 'pratica']);
+    } else {
+      const its = cfg.criterios || [];
+      if (!its.length) av.push(['erro', `${rot}: sem itens no checklist.`, 'pratica']);
+      else if (!its.some(i => Number(i.pontos) > 0)) av.push(['erro', `${rot}: nenhum item soma pontos, a nota será sempre 0.`, 'pratica']);
+    }
+  });
+  const ok = !av.length;
+  const ICO_N = { erro: ['n-bad', 'Erro'], aviso: ['n-warn', 'Aviso'] };
+  return el('div', { class: 'panel stack' },
+    el('h2', { text: 'Revisão do curso' }),
+    el('ul', { class: 'previa-fatos' },
+      el('li', {}, el('b', { text: String(d.materiais.length) }), ` tópico(s) visível(is)${ocultos ? ` · ${ocultos} oculto(s)` : ''}`),
+      el('li', {}, el('b', { text: String(qs.length) }), ` questão(ões) ativa(s)${T.questoes.length > qs.length ? ` · ${T.questoes.length - qs.length} inativa(s)` : ''}`),
+      el('li', {}, el('b', { text: String(d.criterios.length) }), ` critério(s) prático(s) ativo(s)${T.criterios.length > d.criterios.length ? ` · ${T.criterios.length - d.criterios.length} desativado(s)` : ''}`),
+      el('li', {}, `Nota mínima `, el('b', { text: fmtNota(c.nota_minima ?? 7) }), c.mostrar_nota ? ' · o aluno vê a própria nota' : ' · o aluno não verá a nota')),
+    ok ? el('div', { class: 'note n-ok' }, el('b', { text: 'Nada a corrigir' }), el('span', { text: 'Nenhum problema encontrado automaticamente. Leia o material e as questões com calma mesmo assim.' }))
+      : el('div', { class: 'stack', style: { gap: '8px' } }, av.map(([n, t, aba]) => el('a', { class: 'note ' + ICO_N[n][0] + ' previa-av', href: ir(aba) }, el('b', { text: ICO_N[n][1] }), el('span', { text: t })))),
+    temPerm('cursos.editar', c.area_id) ? el('p', { class: 'small muted', text: 'Clique em um aviso para abrir o item no editor.' }) : null);
 }
 
 /* ----------------------------------------------- barra do editor de material */
@@ -980,6 +1148,7 @@ async function telaCurso(app, id, q) {
     el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `${area(c.area_id).nome} · conteúdo do curso` }), el('h1', {}, el('span', { class: 'dotc', style: { '--c': c.cor } }), c.nome)),
     el('div', { class: 'row' }, pode ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Dados do curso', onclick: () => editarCurso(c) }) : null,
       S.areas.some(a => temPerm('cursos.editar', a.id)) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Duplicar curso', onclick: () => duplicarCurso(c) }) : null,
+      podeVerConteudo(c.area_id) ? el('a', { class: 'btn sm', href: linkPrevia(c.id), text: '👁 Prévia do aluno' }) : null,
       el('a', { class: 'btn ghost sm', href: '#/cursos', text: 'Cursos' }))));
   app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '14px' }, text: `Nota mínima ${fmtNota(c.nota_minima ?? 7)} · ${c.mostrar_nota ? 'o aluno vê a própria nota ao enviar' : 'o aluno não vê a nota (só a equipe)'}${pode ? '' : ' · somente leitura: quem edita é a supervisão da área ou a coordenação'}` }));
   const ab = (k, t, n) => el('a', { href: `#/curso/${c.id}?aba=${k}`, 'aria-current': aba === k ? 'page' : 'false' }, t, el('span', { class: 'n', text: String(n) }));
@@ -991,7 +1160,7 @@ async function telaCurso(app, id, q) {
     app.append(el('div', { class: 'row', style: { marginBottom: '12px' } },
       pode ? el('button', { class: 'btn acc sm', type: 'button', text: '+ Novo tópico', onclick: () => editarMaterial({ curso_id: c.id, ordem: (mats.at(-1)?.ordem || 0) + 1, titulo: '', conteudo: '', ativo: true }, recarregar) }) : null,
       pode ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Importar do Word', onclick: () => importarWord(c, mats) }) : null,
-      mats.length ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Ver como o aluno vê', onclick: () => { abrirSheet(el('h2', { text: c.nome }), montarMaterial(mats.filter(m => m.ativo))); $('#sheet-in').classList.add('largo'); } }) : null));
+      mats.length && podeVerConteudo(c.area_id) ? el('a', { class: 'btn ghost sm', href: linkPrevia(c.id, { etapa: 'material' }), text: 'Ver como o aluno vê' }) : null));
     app.append(mats.length ? el('div', { class: 'lista-ed' }, mats.map(m => el('div', { class: 'item-ed' + (m.ativo ? '' : ' off') },
       el('span', { class: 'ord', text: String(m.ordem) }),
       el('div', { style: { minWidth: '0' } }, el('h3', { text: semMarcas(m.titulo) }), el('span', { class: 'small muted', text: `${m.conteudo.split(/\n/).filter(Boolean).length} linhas${m.ativo ? '' : ' · oculto'}` })),
@@ -1281,7 +1450,7 @@ async function telaEditor(app) {
       tb.append(el('tr', {},
         el('td', {}, el('div', { class: 'row', style: { gap: '8px', flexWrap: 'nowrap' } }, el('span', { class: 'dotc', style: { '--c': c.cor } }), el('div', {}, el('strong', { text: c.nome }), el('div', { class: 'small muted', text: `${c.sigla || '—'} · nota mínima ${fmtNota(c.nota_minima ?? 7)}${c.ativo ? '' : ' · inativo'}` })))),
         el('td', { class: 'mono', text: String(nm) }), el('td', { class: 'mono', text: String(nq) }), el('td', { class: 'mono', text: nc ? String(nc) : '—' }),
-        el('td', {}, el('div', { class: 'row', style: { gap: '6px' } }, el('a', { class: 'btn acc sm', href: `#/curso/${c.id}?aba=material`, text: '✎ Material' }), ir('questoes', 'Teórica'), ir('pratica', 'Prática'), ir('historico', 'Histórico'),
+        el('td', {}, el('div', { class: 'row', style: { gap: '6px' } }, el('a', { class: 'btn acc sm', href: `#/curso/${c.id}?aba=material`, text: '✎ Material' }), ir('questoes', 'Teórica'), ir('pratica', 'Prática'), ir('historico', 'Histórico'), el('a', { class: 'btn ghost sm', href: linkPrevia(c.id), text: '👁 Prévia' }),
           el('button', { class: 'btn ghost sm', type: 'button', text: 'Dados', onclick: () => editarCurso(c) })))));
     });
     if (!lst.length) tb.append(el('tr', {}, el('td', { colspan: '5', class: 'empty', text: 'Nenhum curso nesta área. Use "+ Novo curso".' })));

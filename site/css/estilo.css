@@ -453,3 +453,49 @@ figure.midia .video iframe { position: absolute; inset: 0; width: 100%; height: 
 .imp-top { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 12px; display: grid; gap: 8px; background: var(--surface); }
 .imp-top textarea { font: 500 .82rem/1.5 var(--f-mono); }
 @media (max-width: 700px) { .hist-item { grid-template-columns: 1fr; gap: 4px; } .comparar { grid-template-columns: 1fr; } }
+
+/* ------------------------------------------------ prévia do aluno */
+.previa { display: grid; grid-template-columns: 210px minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+.previa-lado { position: sticky; top: 16px; display: grid; gap: 8px; }
+.previa-etapas { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; position: relative; }
+.previa-etapas::before { content: ""; position: absolute; left: 17px; top: 14px; bottom: 14px; width: 2px; background: var(--line); }
+.previa-etapas button { position: relative; width: 100%; display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; text-align: left; padding: 7px 8px; border: 0; border-radius: var(--r-sm); background: none; color: var(--ink-2); font: 600 .88rem/1.25 var(--f-body); cursor: pointer; }
+.previa-etapas button:hover { background: var(--sunk); }
+.previa-etapas button i { font: 700 .74rem/26px var(--f-mono); font-style: normal; width: 22px; height: 22px; line-height: 20px; text-align: center; border-radius: 50%; background: var(--surface); border: 2px solid var(--line-2); color: var(--muted); justify-self: center; }
+.previa-etapas button[aria-current="true"] { background: var(--gold-soft); color: var(--ink); }
+.previa-etapas button[aria-current="true"] i { background: var(--gold); border-color: var(--gold); color: var(--on-gold); }
+.previa-centro { display: grid; gap: 10px; min-width: 0; }
+.previa-barra { justify-content: space-between; gap: 10px; }
+.previa-extra { gap: 8px; }
+.previa-cen { flex-direction: row; align-items: center; gap: 8px; margin: 0; }
+.previa-cen select { width: auto; min-height: 36px; padding: 5px 10px; }
+.previa-desc { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; padding: 3px; background: var(--sunk); gap: 2px; }
+.seg button { border: 0; background: none; border-radius: 99px; padding: 6px 12px; font: 700 .8rem/1 var(--f-body); color: var(--muted); cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.previa-moldura { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--bg); box-shadow: var(--shadow); height: max(560px, calc(100vh - 230px)); }
+.previa-moldura.celular { width: 390px; max-width: 100%; height: 780px; margin: 0 auto; border: 10px solid #111827; border-radius: 34px; box-shadow: var(--shadow-lg); }
+.previa-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.previa-propria { display: grid; gap: 14px; }
+.previa-propria .dc { max-width: 620px; }
+.previa-rev { position: sticky; top: 16px; min-width: 0; }
+.previa-fatos { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .88rem; color: var(--ink-2); }
+.previa-fatos b { font-family: var(--f-mono); color: var(--ink); }
+a.previa-av { text-decoration: none; color: inherit; }
+a.previa-av:hover { filter: brightness(.97); outline: 2px solid var(--line-2); }
+/* dentro da página do aluno, em modo prévia */
+.previa-faixa { position: sticky; top: 0; z-index: 30; background: var(--gold); color: var(--on-gold); text-align: center; font: 600 .8rem/1.2 var(--f-body); padding: 7px 12px; letter-spacing: .02em; }
+.previa-faixa b { font-family: var(--f-mono); letter-spacing: .1em; }
+.previa-acao { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; background: var(--gold-soft); border: 1px dashed var(--gold); border-radius: var(--r-sm); padding: 8px 10px; margin-top: 6px; }
+.previa-conf { border: 2px dashed var(--gold); }
+@media (max-width: 1450px) { .previa { grid-template-columns: 200px minmax(0, 1fr); } .previa-rev { grid-column: 2; position: static; } }
+@media (max-width: 900px) {
+  .previa { grid-template-columns: minmax(0, 1fr); }
+  .previa-rev { grid-column: auto; }
+  .previa-lado { position: static; }
+  .previa-etapas { display: flex; overflow-x: auto; gap: 4px; padding-bottom: 4px; }
+  .previa-etapas::before { display: none; }
+  .previa-etapas button { white-space: nowrap; grid-template-columns: 22px auto; }
+  .previa-moldura { height: 640px; }
+  .previa-moldura.celular { border-width: 6px; border-radius: 24px; height: 700px; }
+}
