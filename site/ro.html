@@ -795,6 +795,11 @@ const ITENS = [
 ];
 const LS = 'gerador_ro_cfg_v1';
 let cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem(LS) || '{}'));
+// Código Penal oficial: quando a lista do site muda, substitui a cópia salva no navegador.
+// Uma lista editada pelo usuário só é mantida enquanto a lista oficial for a mesma de quando ele salvou.
+const assinatura = t => { let h = 0; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) | 0; return String(h); };
+const CP_OFICIAL = assinatura(DEF.cp);
+if (cfg.cp !== DEF.cp && cfg.cpBase !== CP_OFICIAL) { cfg.cp = DEF.cp; cfg.cpBase = CP_OFICIAL; localStorage.setItem(LS, JSON.stringify(cfg)); }
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1668,6 +1673,7 @@ $('#cSave').onclick = () => {
   cfg.emotes = r.emo.filter(([n, e]) => n && e).map(([n, e]) => `${n} = ${e}`).join('\n');
   cfg.occ = occSerial(r.occ) || DEF.occ;
   cfg.cp = cpSerial(r.cp) || DEF.cp;
+  cfg.cpBase = CP_OFICIAL;
   cfg.penaUnid = $('#cPenaUnid').value.trim();
   cfg.reg = regSerial(r.reg) || DEF.reg;
   saveCfg(); renderCPGrid();
