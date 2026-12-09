@@ -10,6 +10,7 @@ Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 - **Inscrição:** link público, lista de inscritos em tempo real.
 - **Aula:** presença, liberação do conteúdo e da avaliação teórica (embaralhada por aluno, corrigida no servidor), avaliação prática (checklist ou repetição), nova tentativa, resultado no Discord.
 - **Conteúdo dos cursos:** material de estudo, questões e critérios práticos editáveis pela supervisão e pela coordenação. Tem barra de formatação, imagens e vídeos do YouTube, histórico com restauração, duplicar curso e importação de material do Word. O conteúdo da plataforma antiga (Acompanhamento e Modulação e Mapeamento) já vem migrado, e o curso de **Pilotagem e Condução Operacional · Motor Unit** já vem com material, prova teórica e prática.
+- **Prévia do aluno:** a equipe percorre o curso como o aluno vê, do anúncio no Discord à prova e à avaliação prática, no computador ou no celular, sem gravar nada. Mostra também uma revisão automática do conteúdo.
 - **Relatórios:** indicadores, alunos por mês, aprovação por curso, instrutores, questões com mais erros, avaliação prática, histórico de cada aluno e exportação em CSV, conforme a permissão de cada um.
 - **Gerador de R.O.:** entrada com passaporte e senha pessoal, criada no primeiro acesso (com patente e nome). Cada acesso e cada relatório copiado ficam registrados para a Coordenação.
 
@@ -85,11 +86,41 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
   - a barra de formatação coloca negrito, código, tecla, subtítulo, lista, caixas de Alerta, Atenção e Dica, Rádio, linhas de Código 10 e de Tabela, e Fonte;
   - **🖼 Imagem** envia uma foto do computador. Também dá para **colar (Ctrl+V)** um print ou **arrastar** a imagem para o texto. A imagem é reduzida antes de enviar e fica guardada no Storage do Supabase, dentro do plano grátis;
   - **▶ Vídeo** coloca um vídeo do YouTube dentro do material;
-  - a prévia ao lado mostra o tópico do jeito que o aluno vai ver, e o botão "Ver como o aluno vê" mostra o material inteiro.
+  - a prévia ao lado mostra o tópico do jeito que o aluno vai ver, e o botão "Ver como o aluno vê" abre a Prévia do aluno já no material.
 - **Importar do Word:** lê um arquivo .docx. Títulos 1 e 2 do Word viram tópicos, e listas, tabelas, negrito e imagens são mantidos. Você revisa cada tópico antes de salvar e escolhe entre adicionar ao material ou substituir o atual.
 - **Avaliação teórica e prática:** as questões e os critérios, a nota mínima e a opção de o aluno ver a própria nota.
 - **Histórico:** registra cada alteração, com quem fez e quando. "Ver" compara antes e depois, e "Voltar a como estava" ou "Restaurar" desfaz uma alteração, inclusive de algo que foi excluído.
 - **Duplicar curso:** copia o material, as questões e os critérios para um curso novo, na mesma área ou em outra que você supervisione. Serve, por exemplo, para fazer a versão da Academy de um curso. As turmas e os resultados não são copiados.
+
+## Prévia do aluno
+
+Mostra o curso do jeito que o aluno vai viver, usando as mesmas telas da página do aluno. **Nada é salvo nem enviado:** não cria inscrição, prova nem avaliação, e não posta no Discord.
+
+**Onde abrir** (para quem pode ver o material e as avaliações do curso):
+- na tela do curso: **👁 Prévia do aluno**;
+- no **Editor de cursos**: **👁 Prévia**, em cada curso;
+- numa turma agendada: **Prévia do que o aluno vai ver**, com a data, o horário, o local, o instrutor e as vagas dessa turma. Pelos outros caminhos, a prévia usa uma turma de exemplo.
+
+**Etapas**, à esquerda, clicáveis:
+1. **Anúncio no Discord**, com o modelo da área.
+2. **Inscrição**: o envio é de mentira e mostra a tela de presença confirmada.
+3. **Aguardando presença.**
+4. **Presença confirmada.**
+5. **Material liberado**: só os tópicos visíveis, e avisa quantos estão ocultos.
+6. **Avaliação teórica**: embaralhada como na aula, com o botão **Embaralhar de novo**. Ao enviar, a prova é corrigida ali mesmo, sem gravar.
+7. **Resultado**: escolha o cenário (Aprovado, Reprovado, Nova tentativa ou a prova que você enviou). Se o curso não mostra a nota, o aluno vê só "Avaliação enviada". Abaixo aparece, só para a equipe, a conferência das respostas.
+8. **Avaliação prática**: o formulário de cada critério como o avaliador vê, com a nota mudando na hora e sem botão Salvar.
+
+**Computador / Celular** troca o tamanho da tela do aluno. O tema claro ou escuro do painel também vale lá dentro.
+
+**Revisão do curso**, à direita, com avisos automáticos:
+- tópicos ocultos ou vazios;
+- imagem ou vídeo com endereço errado;
+- curso sem questões (a prova fica bloqueada) ou com menos de 10;
+- alternativa vazia ou repetida, ou pergunta repetida;
+- critério prático sem itens, ou que nunca soma pontos.
+
+Clicar num aviso abre o item no editor. É a forma recomendada de revisar um curso novo antes da primeira turma.
 
 ## Quem pode o quê: perfis de permissão
 
@@ -121,6 +152,7 @@ As áreas, a Coordenação Geral e os perfis de permissão são sempre da Coorde
 ## Segurança
 
 - As notas são calculadas no banco, e o gabarito nunca vai para o navegador do aluno.
+- A Prévia do aluno só abre com o login da equipe e só para quem pode ver o material e as avaliações do curso. Ela não tem acesso público, então o gabarito continua protegido.
 - O aluno só entra na aula com a chave pessoal dele. Quem sabe apenas o passaporte de alguém não consegue a chave, nem alterar ou cancelar a inscrição dessa pessoa: isso só funciona no aparelho em que ela se inscreveu (ou pelo link pessoal que o instrutor passa).
 - Gerador de R.O.: cada cadastro tem uma senha pessoal, guardada só como hash (bcrypt) no banco. Com passaporte e senha, a pessoa entra em qualquer aparelho, e o aparelho lembra o login até ela clicar em **sair**. Depois de 5 senhas erradas, o passaporte trava por 15 minutos. Se alguém esquecer a senha, a Coordenação clica em **Redefinir senha**: no próximo acesso a pessoa cria uma nova, e os outros aparelhos dela são desconectados.
 - Imagens do material: qualquer um abre uma imagem pelo endereço dela, mas ninguém de fora consegue listar a pasta.
