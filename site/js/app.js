@@ -1455,7 +1455,7 @@ async function telaRO(app) {
 
 
 /* ============================================== página inicial e área do policial */
-// Identidade do policial: o mesmo cadastro do Gerador de R.O. (passaporte + senha), guardado em 'bpe_ro'
+// Identidade do policial: o cadastro da Plataforma BPE (passaporte + senha; tabela ro_usuarios), guardado em 'bpe_ro'
 // (o gerador lê a mesma chave, então quem entra aqui já abre o gerador sem digitar de novo).
 const RO_K = 'bpe_ro';
 const lerRO = () => { try { return JSON.parse(localStorage.getItem(RO_K) || 'null') || {}; } catch (_) { return {}; } };
@@ -1470,7 +1470,7 @@ const dataHora = (iso) => { const d = new Date(iso); return `${dataCurta(d)} ${f
 function telaPublica(r) {
   const app = $('#app'); app.textContent = ''; app.classList.add('cheio'); app.classList.remove('entra');
   const seq = ++rotaSeq, box = el('div', { class: 'pub' });
-  const fn = { evento: telaEventoPolicial, bpe: telaEmBreve, central: telaEmBreve }[r] || telaPortal;
+  const fn = { evento: telaEventoPolicial, bpe: telaEmBreve, central: telaCentral }[r] || telaPortal;
   Promise.resolve().then(() => fn(box, r))
     .catch(e => box.append(el('div', { class: 'note n-bad' }, el('b', { text: 'Erro' }), el('span', { text: msg(e) }))))
     .then(() => {
@@ -1491,35 +1491,72 @@ function topoPublico() {
       seletorTema()));
 }
 
-// cadastro simples do policial (o mesmo do Gerador de R.O.): na primeira vez cria, nas próximas confere a senha
-function loginPolicial(depois, destino) {
+// Acesso da Plataforma BPE: uma tela só, na página inicial. "Entrar" (passaporte + senha, o passaporte fica lembrado
+// neste aparelho) e "Criar cadastro" (primeira vez) são separados. O Gerador de R.O. e as áreas internas mandam para cá
+// com ?volta=<destino> e, depois de entrar, a pessoa segue para onde ia.
+const voltaDe = () => { const v = new URLSearchParams(location.hash.split('?')[1] || '').get('volta') || ''; return /^(ro\.html|[a-z0-9][a-z0-9/-]*)$/i.test(v) ? v : ''; };
+const irPara = (v) => { if (/\.html$/.test(v)) location.href = v; else location.hash = '#/' + v; };
+const NOMES_DESTINO = { 'ro.html': 'Gerador de R.O.', central: 'BPE Central', evento: 'Eventos', bpe: 'BPE' };
+function loginPolicial(_depois, _destino) { // compatibilidade: qualquer pedido de login vai para a tela única da página inicial
+  const r = location.hash.slice(2).split('?')[0];
+  location.hash = '#/' + (r && r !== 'inicio' ? '?volta=' + encodeURIComponent(r) : '');
+}
+const ESQUECI = 'Peça à Coordenação do BPE, no Discord, para redefinir sua senha da Plataforma BPE, informando seu passaporte. Quando liberarem, use "Criar cadastro" com o mesmo passaporte e uma senha nova.';
+
+function cartaoAcesso(aoEntrar) {
   const v = lerRO();
-  const pat = el('select', {}, opt('', 'Selecione'), PATENTES.map(p => opt(p, p, p === v.patente)));
-  const pass = el('input', { type: 'text', name: 'username', inputmode: 'numeric', maxlength: '12', autocomplete: 'username', value: v.passaporte || '' });
-  const nome = el('input', { type: 'text', maxlength: '60', autocomplete: 'off', value: v.nome || '' });
-  const sen = el('input', { type: 'password', name: 'password', maxlength: '72', autocomplete: 'current-password' });
-  const err = el('div', { class: 'err' }), bt = el('button', { class: 'btn acc', type: 'submit', text: 'Entrar' });
-  const esq = el('div', { class: 'note n-info', hidden: true }, el('b', { text: 'Esqueceu a senha?' }),
-    el('span', { text: 'Peça à Coordenação do BPE, no Discord, para redefinir sua senha do Gerador de R.O., informando seu passaporte. Quando liberarem, volte aqui e digite uma senha nova: ela passa a valer a partir daí.' }));
-  const f = el('form', { class: 'stack', novalidate: true },
-    el('div', { class: 'stack', style: { gap: '6px' } }, el('span', { class: 'eyebrow', text: destino ? `Para abrir: ${destino}` : 'Acesso do policial' }),
-      el('h2', { text: 'Entrar com seu passaporte' }),
-      el('p', { class: 'small muted', text: 'É o mesmo cadastro do Gerador de R.O. Na primeira vez, o cadastro é criado com a senha que você escolher. Não precisa estar no Discord do BPE.' })),
-    el('div', { class: 'grid2' }, campo('Patente', pat), campo('Passaporte', pass)), campo('Nome no jogo', nome),
-    campo('Senha pessoal', sen, 'Primeira vez? Crie uma senha com pelo menos 4 caracteres e guarde. Nas próximas, use a mesma, em qualquer aparelho.'), err,
-    el('div', { class: 'row' }, bt, el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet }),
-      el('button', { class: 'lnk', type: 'button', text: 'Esqueci minha senha', onclick: () => (esq.hidden = !esq.hidden) })), esq);
-  f.addEventListener('submit', async (ev) => {
-    ev.preventDefault(); err.textContent = '';
-    const d = { patente: pat.value, passaporte: pass.value.trim(), nome: nome.value.trim(), senha: sen.value };
-    if (!d.patente || !d.passaporte || !d.nome) return (err.textContent = 'Preencha patente, passaporte e nome.');
-    if (d.senha.length < 4) return (err.textContent = 'Informe sua senha (na primeira vez, crie uma com pelo menos 4 caracteres).');
-    bt.disabled = true;
-    try { const r = await db.roEntrar(d); gravarPolicial(r); fecharSheet(); toast(`Bem-vindo, ${r.patente} ${r.nome}`); if (depois) depois(); }
-    catch (e) { err.textContent = msg(e); bt.disabled = false; if (/senha incorreta|senhas erradas/i.test(msg(e))) esq.hidden = false; }
-  });
-  abrirSheet(f); $('#sheet-in').classList.add('estreito');
-  setTimeout(() => (v.passaporte && v.nome && v.patente ? sen : pat).focus(), 60);
+  let modo = 'entrar';
+  const box = el('div', { class: 'acesso', id: 'acesso' });
+  const desenhar = (aviso) => {
+    const err = el('div', { class: 'err', role: 'alert' });
+    const seg = el('div', { class: 'seg acesso-modo', role: 'group', 'aria-label': 'Entrar ou criar cadastro' },
+      el('button', { type: 'button', 'aria-pressed': String(modo === 'entrar'), text: 'Entrar', onclick: () => { modo = 'entrar'; desenhar(); } }),
+      el('button', { type: 'button', 'aria-pressed': String(modo === 'criar'), text: 'Criar cadastro', onclick: () => { modo = 'criar'; desenhar(); } }));
+    const pass = el('input', { type: 'text', name: 'username', inputmode: 'numeric', maxlength: '12', autocomplete: modo === 'entrar' ? 'username' : 'off', value: modo === 'entrar' ? (v.passaporte || '') : '' });
+    const sen = el('input', { type: 'password', name: modo === 'entrar' ? 'password' : 'nova-senha', maxlength: '72', autocomplete: modo === 'entrar' ? 'current-password' : 'new-password' });
+    const bt = el('button', { class: 'btn acc', type: 'submit', text: modo === 'entrar' ? 'Entrar' : 'Criar cadastro e entrar' });
+    let corpo, pat, nome, sen2;
+    if (modo === 'entrar') {
+      const esq = el('div', { class: 'note n-info', hidden: true }, el('b', { text: 'Esqueceu a senha?' }), el('span', { text: ESQUECI }));
+      corpo = [campo('Passaporte', pass), campo('Senha', sen), err,
+        el('div', { class: 'row' }, bt, el('button', { class: 'lnk', type: 'button', text: 'Esqueci minha senha', onclick: () => (esq.hidden = !esq.hidden) })), esq,
+        el('p', { class: 'small muted' }, 'Primeira vez na plataforma? ', el('button', { class: 'lnk', type: 'button', text: 'Criar cadastro', onclick: () => { modo = 'criar'; desenhar(); } }))];
+    } else {
+      pat = el('select', {}, opt('', 'Selecione'), PATENTES.map(p => opt(p, p)));
+      nome = el('input', { type: 'text', maxlength: '60', autocomplete: 'off' });
+      sen2 = el('input', { type: 'password', name: 'confirmar-senha', maxlength: '72', autocomplete: 'new-password' });
+      corpo = [el('div', { class: 'grid2' }, campo('Patente', pat), campo('Passaporte', pass)), campo('Nome no jogo', nome),
+        el('div', { class: 'grid2' }, campo('Crie uma senha', sen), campo('Repita a senha', sen2)),
+        el('p', { class: 'small muted', text: 'Use o passaporte do jogo. A senha é pessoal, com pelo menos 4 caracteres, e vale em qualquer aparelho. Não precisa estar no Discord do BPE.' }), err,
+        el('div', { class: 'row' }, bt, el('button', { class: 'lnk', type: 'button', text: 'Já tenho cadastro', onclick: () => { modo = 'entrar'; desenhar(); } }))];
+    }
+    const f = el('form', { class: 'stack', novalidate: true }, seg, aviso ? el('div', { class: 'note n-warn' }, el('span', { text: aviso })) : null, ...corpo);
+    f.addEventListener('submit', async (ev) => {
+      ev.preventDefault(); err.textContent = '';
+      const d = { passaporte: pass.value.trim(), senha: sen.value };
+      if (!d.passaporte) return (err.textContent = 'Informe seu passaporte.');
+      if (modo === 'criar') {
+        d.patente = pat.value; d.nome = nome.value.trim();
+        if (!d.patente || !d.nome) return (err.textContent = 'Preencha patente e nome no jogo.');
+        if (d.senha.length < 4) return (err.textContent = 'Crie uma senha com pelo menos 4 caracteres.');
+        if (d.senha !== sen2.value) return (err.textContent = 'As duas senhas não são iguais.');
+      } else if (!d.senha) return (err.textContent = 'Informe sua senha.');
+      bt.disabled = true;
+      try {
+        const r = await (modo === 'criar' ? db.platCriar(d) : db.platEntrar(d));
+        gravarPolicial(r); toast(`Bem-vindo, ${r.patente} ${r.nome}`); aoEntrar(r);
+      } catch (e) {
+        bt.disabled = false; const m = msg(e); err.textContent = m;
+        if (/ainda não tem cadastro/i.test(m)) { const p = d.passaporte; modo = 'criar'; desenhar(m); box.querySelector('input[name=username]').value = p; return; }
+        if (/já tem cadastro/i.test(m)) { modo = 'entrar'; v.passaporte = d.passaporte; desenhar(m); return; }
+        if (/senha incorreta|senhas erradas/i.test(m)) f.querySelector('.note.n-info')?.removeAttribute('hidden');
+      }
+    });
+    box.replaceChildren(f);
+    setTimeout(() => { if (document.activeElement && document.activeElement !== document.body && !box.contains(document.activeElement)) return; (modo === 'entrar' && pass.value ? sen : (modo === 'criar' ? pat : pass)).focus(); }, 30);
+  };
+  desenhar();
+  return box;
 }
 
 // atualizar patente e nome (promoção): confere a senha pelo mesmo ro_entrar, que grava patente e nome novos
@@ -1533,7 +1570,7 @@ function editarCadastro(depois) {
   const err = el('div', { class: 'err' }), bt = el('button', { class: 'btn acc', type: 'submit', text: 'Salvar' });
   const f = el('form', { class: 'stack', novalidate: true },
     el('div', { class: 'stack', style: { gap: '6px' } }, el('span', { class: 'eyebrow', text: `Passaporte ${u.passaporte}` }), el('h2', { text: 'Atualizar cadastro' }),
-      el('p', { class: 'small muted', text: 'Foi promovido ou mudou o nome no jogo? Atualize aqui. Vale para a plataforma, os eventos e o Gerador de R.O. O passaporte não muda.' })),
+      el('p', { class: 'small muted', text: 'Foi promovido ou mudou o nome no jogo? Atualize aqui. Vale para toda a Plataforma BPE: BPE Central, eventos e Gerador de R.O. O passaporte não muda.' })),
     el('div', { class: 'grid2' }, campo('Patente', pat), campo('Nome no jogo', nome)),
     campo('Sua senha', sen, 'Para confirmar que é você.'), err,
     el('div', { class: 'row' }, bt, el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
@@ -1555,12 +1592,9 @@ function editarCadastro(depois) {
   abrirSheet(f); $('#sheet-in').classList.add('estreito'); setTimeout(() => pat.focus(), 60);
 }
 
-function pedirLogin(box, oque) {
-  box.append(el('section', { class: 'narrow' }, el('div', { class: 'panel stack' },
-    el('span', { class: 'eyebrow', text: 'Acesso do policial' }), el('h1', { text: oque }),
-    el('p', { class: 'muted', text: 'Entre com o mesmo cadastro do Gerador de R.O. (passaporte e senha) para continuar.' }),
-    el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Entrar', onclick: () => loginPolicial(() => telaPublica(rotaDe()), oque) }),
-      el('a', { class: 'btn ghost', href: '#/', text: 'Página inicial' })))));
+function pedirLogin(box, oque) { // as áreas do policial mandam para a tela única de acesso da página inicial
+  loginPolicial();
+  box.append(el('p', { class: 'muted', text: `Entre na Plataforma BPE para abrir: ${oque}.` }));
 }
 
 async function telaPortal(box) {
@@ -1569,14 +1603,25 @@ async function telaPortal(box) {
   const instrutor = !!(S.eu && S.eu.status === 'ATIVO');
   const ITENS = [
     { t: 'BPE', d: 'O batalhão: unidades, hierarquia e contatos.', ico: ICO.bpe, tag: 'Em breve', vai: '#/bpe', login: true },
-    { t: 'BPE Central', d: 'Procedimentos e manuais para policiais.', ico: ICO.central, tag: 'Em breve', vai: '#/central', login: true },
+    { t: 'BPE Central', d: 'Mapa, procedimentos, manuais, ações e viaturas: o mesmo conteúdo do Discord.', ico: ICO.central, vai: '#/central', login: true },
     { t: 'Cursos', d: instrutor ? 'Agenda de cursos e controle da equipe de instrução. Você já está conectado.' : 'Agenda de cursos e controle da equipe de instrução.', ico: ICO.cursos, tag: 'Equipe de instrução', vai: instrutor ? '#/agenda' : '#/entrar' },
     { t: 'Gerador de R.O.', d: 'Monte o relatório de ocorrência para colar no tablet.', ico: ICO.ro, vai: 'ro.html', login: true },
     { t: 'Eventos', d: ev ? `${ev.nome} · até ${dataHora(ev.fim)}` : 'Eventos e premiações do BPE.', ico: ICO.eventos, tag: ev ? 'Em andamento' : null, vai: '#/evento', login: true, destaque: !!ev },
   ];
   const ir = (it) => { if (it.vai.startsWith('#')) location.hash = it.vai; else location.href = it.vai; };
+  const volta = voltaDe();
+  if (u && volta) { irPara(volta); return; } // já tem acesso: segue direto para onde ia
+  let destino = volta; // para onde ir depois de entrar
+  const aviso = el('div', { class: 'note n-info acesso-destino', hidden: !volta }, el('span', { text: volta ? `Entre para abrir: ${NOMES_DESTINO[volta.split('/')[0]] || volta}.` : '' }));
+  const depoisDeEntrar = () => { if (destino) irPara(destino); else telaPublica(''); };
   const menu = el('nav', { class: 'portal-menu', 'aria-label': 'Áreas da plataforma' }, ITENS.map(it =>
-    el('a', { href: it.vai, class: 'portal-item' + (it.destaque ? ' destaque' : ''), onclick: (e) => { if (it.login && !policial() && !(it.vai === '#/evento' && instrutor)) { e.preventDefault(); loginPolicial(() => ir(it), it.t); } } },
+    el('a', { href: it.vai, class: 'portal-item' + (it.destaque ? ' destaque' : ''), onclick: (e) => {
+      if (!(it.login && !policial() && !(it.vai === '#/evento' && instrutor))) return;
+      e.preventDefault(); destino = it.vai.replace(/^#\//, '');
+      aviso.hidden = false; aviso.firstChild.textContent = `Entre para abrir: ${it.t}.`;
+      const a = document.getElementById('acesso'); a.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const campo1 = a.querySelector('input[type=password]') && a.querySelector('input[name=username]').value ? a.querySelector('input[type=password]') : a.querySelector('select, input'); if (campo1) campo1.focus({ preventScroll: true });
+    } },
       el('span', { class: 'pi-ico', html: it.ico }),
       el('span', { class: 'pi-txt' }, el('b', {}, it.t, it.tag ? el('span', { class: 'pi-tag', text: it.tag }) : null), el('span', { text: it.d })),
       el('span', { class: 'pi-seta', 'aria-hidden': 'true', text: '›' }))));
@@ -1585,8 +1630,7 @@ async function telaPortal(box) {
         el('span', { class: 'grow' }, el('b', { text: `${u.patente} ${u.nome}` }), el('span', { class: 'small muted', text: `Passaporte ${u.passaporte}` })),
         el('div', { class: 'row', style: { gap: '6px' } }, el('button', { class: 'btn ghost sm', type: 'button', text: 'Atualizar cadastro', onclick: () => editarCadastro(() => telaPublica('')) }),
           el('button', { class: 'btn ghost sm', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); telaPublica(''); } })))
-    : el('div', { class: 'portal-eu' }, el('span', { class: 'grow small muted', text: 'Para acessar, entre com o mesmo cadastro do Gerador de R.O. (passaporte e senha). Na primeira vez, o cadastro é criado na hora.' }),
-        el('button', { class: 'btn acc sm', type: 'button', text: 'Entrar', onclick: () => loginPolicial(() => telaPublica('')) }));
+    : el('div', { class: 'stack', style: { gap: '10px' } }, aviso, cartaoAcesso(depoisDeEntrar));
   box.append(el('div', { class: 'porta' },
     el('div', { class: 'porta-arte' }, el('div', { class: 'estrelas' }), el('div', {},
       el('img', { src: 'img/brasao-512.webp', alt: 'Brasão do Batalhão de Polícia Estadual', width: '300', height: '300' }),
@@ -1596,7 +1640,7 @@ async function telaPortal(box) {
       el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, seletorTema()),
       el('div', { class: 'stack', style: { gap: '8px' } }, el('span', { class: 'eyebrow', text: 'Bem-vindo' }),
         el('h1', { text: u ? `Olá, ${u.patente} ${u.nome}` : 'Bem-vindo à Plataforma BPE' }),
-        el('p', { class: 'muted', text: 'O Batalhão de Polícia Estadual num só lugar: procedimentos, cursos, Gerador de R.O. e eventos.' })),
+        el('p', { class: 'muted', text: u ? 'O Batalhão de Polícia Estadual num só lugar: BPE Central, cursos, Gerador de R.O. e eventos.' : 'Entre com seu passaporte e senha para acessar a BPE Central, o Gerador de R.O. e os eventos. Primeira vez? Crie seu cadastro aqui mesmo.' })),
       quem, menu))));
 }
 
@@ -1607,6 +1651,86 @@ function telaEmBreve(box, r) {
     el('span', { class: 'eyebrow', text: 'Em construção' }), el('h1', { text: t }), el('p', { class: 'muted', text: d }),
     el('p', { text: 'Esta área ainda está sendo preparada e vai aparecer aqui em breve.' }),
     el('div', {}, el('a', { class: 'btn ghost', href: '#/', text: 'Voltar à página inicial' })))));
+}
+
+/* ------------------------------------------------------------- BPE Central */
+// Cópia da categoria "💻 BPE - Central" do Discord. O bot do Discord envia o conteúdo para o banco (08_central.sql)
+// a cada edição, pelo /central plataforma e uma vez por dia. Aqui é só leitura.
+const CENTRAL_SECOES = [
+  ['mapa', 'Mapa', '🗺️'], ['procedimentos', 'Procedimentos', '📋'], ['manuais', 'Manuais', '📚'], ['acao-fechada', 'Ação fechada', '🏦'],
+  ['acao-de-rua', 'Ação de rua', '🚨'], ['viaturas', 'Viaturas', '🚓'], ['fardamento', 'Fardamento', '👮'],
+];
+let centralCache = null; // { chave, quando, dados }
+// links de imagem no texto (ShareX/Imgur e afins) também aparecem como imagem
+const IMG_TXT = /https:\/\/[^\s<>()]+?\.(?:png|jpe?g|webp|gif)(?:\?[^\s<>()]*)?(?=$|[\s)<>])|https:\/\/i\.imgur\.com\/[A-Za-z0-9]+\.(?:png|jpe?g|webp|gif)/gi;
+const imagensDoTexto = (t) => [...new Set(String(t || '').match(IMG_TXT) || [])].map(url => ({ url, nome: url.split('/').pop().split('?')[0] }));
+
+function centralMensagem(i) {
+  const imgs = [...(i.imagens || []), ...imagensDoTexto(i.texto)].filter(m => /^(https:\/\/|img\/)/.test(m.url || ''));
+  const arqs = (i.arquivos || []).filter(a => /^https:\/\//.test(a.url || ''));
+  return el('article', { class: 'dc cx-msg' },
+    i.texto ? el('div', { class: 'dc-corpo', html: renderDiscord(i.texto) }) : null,
+    imgs.length ? el('div', { class: 'cx-imgs' + (imgs.length === 1 ? ' um' : '') }, imgs.map(m =>
+      el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir a imagem em tamanho real' },
+        el('img', { src: m.url, alt: m.nome || 'Imagem', loading: 'lazy', ...(m.largura && m.altura ? { width: String(m.largura), height: String(m.altura) } : {}),
+          onerror: (e) => { e.target.closest('a').replaceChildren(el('span', { class: 'cx-falha', text: `Imagem indisponível: ${m.nome || ''}` })); } })))) : null,
+    arqs.length ? el('div', { class: 'cx-arqs' }, arqs.map(a => el('a', { class: 'btn ghost sm', href: a.url, target: '_blank', rel: 'noopener noreferrer', text: `📎 ${a.nome || 'Arquivo'}` }))) : null);
+}
+
+async function telaCentral(box) {
+  const u = policial();
+  if (!u) return pedirLogin(box, 'BPE Central');
+  const [, secQ, topQ] = location.hash.slice(2).split('?')[0].split('/');
+  if (!centralCache || centralCache.chave !== u.chave || Date.now() - centralCache.quando > 120000) {
+    try { centralCache = { chave: u.chave, quando: Date.now(), dados: await db.centralConteudo(u.chave) }; }
+    catch (e) { if (/sessão expirou|bloqueado/i.test(msg(e))) { sairPolicial(); return pedirLogin(box, 'BPE Central'); } throw e; }
+  }
+  const { itens = [], secoes = {} } = centralCache.dados || {};
+  const com = CENTRAL_SECOES.filter(([k]) => itens.some(i => i.secao === k));
+  const sec = CENTRAL_SECOES.find(([k]) => k === secQ) || com[0] || CENTRAL_SECOES[0];
+  const doSec = itens.filter(i => i.secao === sec[0]).sort((a, b) => a.topico_ordem - b.topico_ordem || a.ordem - b.ordem);
+  const cab = el('div', { class: 'stack', style: { gap: '6px' } },
+    el('span', { class: 'eyebrow', text: 'Somente para policiais' }), el('h1', { text: 'BPE Central' }),
+    el('p', { class: 'muted', text: 'O mesmo conteúdo da categoria BPE - Central do Discord, atualizado pelo bot sempre que algo muda por lá.' }));
+  const abas = el('nav', { class: 'abas', 'aria-label': 'Seções da BPE Central' }, CENTRAL_SECOES.map(([k, t, e]) => {
+    const n = new Set(itens.filter(i => i.secao === k).map(i => i.topico_id || i.id)).size;
+    return el('a', { href: `#/central/${k}`, 'aria-current': k === sec[0] ? 'page' : null }, `${e} ${t}`, n ? el('span', { class: 'n', text: String(n) }) : null);
+  }));
+  const quando = secoes[sec[0]] && secoes[sec[0]].copiado_em;
+  const rodape = el('p', { class: 'small muted', text: quando ? `Copiado do Discord em ${dataHora(quando)}.` : '' });
+  if (!itens.length) {
+    box.append(el('section', { class: 'cx' }, cab, el('div', { class: 'panel stack' }, el('b', { text: 'O conteúdo ainda não foi copiado do Discord.' }),
+      el('p', { class: 'muted', text: 'Assim que a Coordenação rodar /central plataforma no Discord, os procedimentos, manuais e ações aparecem aqui.' }))));
+    return;
+  }
+  if (!doSec.length) { box.append(el('section', { class: 'cx' }, cab, abas, el('div', { class: 'panel muted', text: 'Nada publicado nesta seção ainda.' }))); return; }
+  const topicos = [];
+  doSec.forEach(i => { if (!i.topico_id) return; let t = topicos.find(x => x.id === i.topico_id); if (!t) topicos.push(t = { id: i.topico_id, titulo: i.topico_titulo, fixado: i.topico_fixado, msgs: [] }); t.msgs.push(i); });
+  if (!topicos.length) { // canal de texto: as mensagens em sequência
+    box.append(el('section', { class: 'cx' }, cab, abas, el('div', { class: 'cx-lista' }, doSec.map(centralMensagem)), rodape));
+    return;
+  }
+  // fórum: lista de tópicos (com busca) e o tópico aberto
+  const comPino = (t) => (t.fixado && !/^📌/.test(t.titulo) ? '📌 ' : '') + t.titulo;
+  let atual = topicos.find(t => t.id === topQ) || topicos[0];
+  const busca = el('input', { type: 'search', placeholder: 'Buscar nos tópicos…', 'aria-label': 'Buscar nos tópicos' });
+  const lista = el('nav', { class: 'cx-topicos', 'aria-label': 'Tópicos' });
+  const leitura = el('div', { class: 'cx-leitura' });
+  const abrir = (t, rolar) => {
+    atual = t; history.replaceState(null, '', `#/central/${sec[0]}/${t.id}`);
+    lista.querySelectorAll('a').forEach(a => a.setAttribute('aria-current', a.dataset.id === t.id ? 'page' : 'false'));
+    leitura.replaceChildren(el('h2', { class: 'cx-titulo', text: comPino(t) }), ...t.msgs.map(centralMensagem));
+    if (rolar && matchMedia('(max-width: 860px)').matches) leitura.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const desenharLista = () => {
+    const q = busca.value.trim().toLowerCase();
+    const vis = topicos.filter(t => !q || (t.titulo + ' ' + t.msgs.map(m => m.texto).join(' ')).toLowerCase().includes(q));
+    lista.replaceChildren(...(vis.length ? vis.map(t => el('a', { href: `#/central/${sec[0]}/${t.id}`, 'data-id': t.id, 'aria-current': t === atual ? 'page' : 'false',
+      onclick: (e) => { e.preventDefault(); abrir(t, true); } }, comPino(t))) : [el('span', { class: 'small muted', text: 'Nenhum tópico encontrado.' })]));
+  };
+  busca.addEventListener('input', desenharLista);
+  desenharLista(); abrir(atual, false);
+  box.append(el('section', { class: 'cx' }, cab, abas, el('div', { class: 'cx-forum' }, el('div', { class: 'cx-lado' }, busca, lista), leitura), rodape));
 }
 
 /* ------------------------------------------------------------- eventos */
@@ -1760,7 +1884,7 @@ async function telaEventos(app, id) {
     gere ? el('button', { class: 'btn acc', type: 'button', text: 'Novo evento', onclick: () => editarEvento(null) }) : null));
   app.append(el('div', { class: 'panel stack', style: { marginBottom: '16px' } }, el('span', { class: 'eyebrow', text: 'Link para divulgar' }),
     el('div', { class: 'linkbox' }, el('input', { type: 'text', readonly: true, value: link, onfocus: (e) => e.target.select(), 'aria-label': 'Link da página de eventos' }), el('button', { class: 'btn sm', type: 'button', text: 'Copiar', onclick: () => copiar(link) })),
-    el('p', { class: 'small muted', text: 'Os policiais entram com o cadastro do Gerador de R.O. (passaporte e senha), mesmo sem estar no Discord do BPE, e registram cada R.O. pelo número do tablet. A página inicial também mostra o evento em andamento.' })));
+    el('p', { class: 'small muted', text: 'Os policiais entram com o cadastro da Plataforma BPE (passaporte e senha), mesmo sem estar no Discord do BPE, e registram cada R.O. pelo número do tablet. A página inicial também mostra o evento em andamento.' })));
   const regs = await Promise.all(evs.map(e => db.evRegistros(e.id).catch(() => [])));
   const grade = el('div', { class: 'cards' });
   evs.forEach((e, k) => {
@@ -1859,7 +1983,7 @@ const EV_MODELOS = {
 
 📋 **Como participar:** patrulhe em {regiao}, gere o R.O. no tablet e registre o número na plataforma:
 ➡️ {link}
--# Entre com o mesmo cadastro do Gerador de R.O. (passaporte e senha). Na primeira vez, o cadastro é criado na hora. Ranking: {criterio}.`],
+-# Entre com seu cadastro da Plataforma BPE (passaporte e senha). Primeira vez? Crie o cadastro na página inicial. Ranking: {criterio}.`],
   parcial: ['Parcial do ranking', `# 📊 Parcial · {evento}
 Como está o ranking até agora:
 

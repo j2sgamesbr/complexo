@@ -39,7 +39,9 @@ supabase/                arquivos do banco, em ordem
    5. `supabase/05_perfis_permissao.sql`: perfis de permissão (o que cada pessoa pode fazer, por área) e exclusão de pessoas. Ele redefine as regras de segurança dos arquivos anteriores.
    6. `supabase/06_curso_motor_unit.sql`: cria o curso da Motor Unit (material, 20 questões e 4 critérios práticos). Só insere o que ainda não existe.
    7. `supabase/07_eventos.sql`: eventos (registro de R.O.s pelo policial, conferência e ranking) e as permissões `eventos.validar` e `eventos.gerir`.
-   8. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
+   8. `supabase/08_acesso.sql`: acesso único da Plataforma BPE na página inicial (`plat_entrar` e `plat_criar`).
+   9. `supabase/09_central.sql`: BPE Central, a cópia do Discord enviada pelo bot (`central_conteudo` para o site e `central_sincronizar` para o bot). No final do arquivo está o comando que grava o **hash** do token do bot.
+   10. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
    Todos podem ser rodados de novo sem perder dados. Ao rodar de novo, mantenha a ordem.
 3. **Authentication → Sign In / Providers → Email**:
@@ -102,12 +104,18 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
 | Item | O que abre | Login |
 |---|---|---|
 | BPE | Em construção | do policial |
-| BPE Central | Em construção (procedimentos e manuais para policiais) | do policial |
+| BPE Central | `#/central`: mapa, procedimentos, manuais, ação fechada, ação de rua, viaturas e fardamento, copiados do Discord | do policial |
 | Cursos | O painel da equipe de instrução, como antes | da equipe (`#/entrar`) |
 | Gerador de R.O. | `ro.html` | do policial |
 | Eventos | `#/evento`, área do policial | do policial |
 
-O **login do policial** é o cadastro do Gerador de R.O. (patente, passaporte, nome e senha pessoal). Promovido? **Atualizar cadastro**, na página inicial ou no topo da área do policial, troca patente e nome (pede a senha). Quem entra pela página inicial já abre o gerador sem digitar de novo, e vice-versa. Entrar ou registrar no evento **não conta como uso do gerador** no controle do R.O.
+**Acesso da Plataforma BPE: uma tela só, na página inicial.** Duas abas:
+- **Entrar:** só passaporte e senha. O aparelho lembra o passaporte (e a sessão, até clicar em Sair).
+- **Criar cadastro:** patente, passaporte, nome no jogo e a senha duas vezes. Passaporte que já tem cadastro é mandado para "Entrar"; passaporte sem cadastro em "Entrar" é mandado para "Criar cadastro", já preenchido.
+
+O cadastro é o mesmo de antes (tabela `ro_usuarios`), então quem já usava o Gerador de R.O. entra com a mesma senha. O **Gerador de R.O.**, a BPE Central e os Eventos não têm tela de entrada própria: sem acesso, mandam para a página inicial (`#/?volta=...`) e, depois de entrar, a pessoa segue para onde ia. Promovido? **Atualizar cadastro**, na página inicial ou no topo da área do policial, troca patente e nome (pede a senha). Entrar ou registrar no evento **não conta como uso do gerador** no controle do R.O.
+
+**BPE Central (`#/central`).** O conteúdo continua sendo editado no Discord pelo bot (Editar conteúdo, Desfazer edição, `/central novo`). A cada edição o bot copia a seção mexida para a plataforma; `/central plataforma` copia tudo na hora; e há uma cópia diária. Abas por seção; nos fóruns, lista de tópicos com busca. As imagens anexadas no Discord aparecem por um link assinado do Worker do bot (os links do Discord expiram); links de imagem no texto (ShareX/Imgur) também viram imagem. Só policiais com acesso leem; ninguém lê a tabela direto.
 
 **Eventos para o policial (`#/evento`).** Mostra regras, premiação, os próprios números e o ranking (se o evento permitir). O formulário pede número do R.O., data e hora da ocorrência, local, detidos, link do tópico com as fotos (opcional) e observação. O banco recusa: R.O. repetido no mesmo evento, ocorrência fora do período, evento que não está ativo ou fora do prazo, link que não seja `https://`. O policial pode apagar um registro seu enquanto ainda não foi conferido.
 

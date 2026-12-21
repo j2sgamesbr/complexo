@@ -57,7 +57,9 @@ Rodar à mão no **Supabase → SQL Editor**, um arquivo de cada vez, nesta orde
 5. `05_perfis_permissao.sql`: perfis de permissão e exclusão de pessoas. **Ele reescreve as regras de segurança do 01 ao 04.**
 6. `06_curso_motor_unit.sql`: só dados. Cria o curso **Pilotagem e Condução Operacional · Motor Unit** (sigla `MOTO`) com material, avaliação teórica e prática. Só insere o que ainda não existe, e não precisa rodar o 99 depois dele.
 7. `07_eventos.sql`: eventos (tabelas `eventos` e `evento_registros`, funções `ev_*` para o policial, que usam a chave do cadastro do Gerador de R.O.) e as permissões `eventos.validar` e `eventos.gerir`. Redefine `catalogo_permissoes()`; o `05` foi atualizado com as mesmas chaves.
-8. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
+8. `08_acesso.sql`: `plat_entrar` e `plat_criar`, o acesso único da página inicial (usam o `ro_entrar` por dentro).
+9. `09_central.sql`: BPE Central (tabelas `central_itens`, `central_secoes`, `central_config`; funções `central_conteudo` e `central_sincronizar`). O hash do token do bot é gravado à parte (comando no fim do arquivo; o valor fica em `D:\ClaudeWork\Discord BPE\bot_atendimento\segredo_plataforma.env.txt`, fora do repositório).
+10. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
 
 Regra: **se rodar de novo qualquer arquivo anterior, rode em seguida os arquivos posteriores até o 99.** Todos podem ser rodados de novo sem perder dados.
 
@@ -138,6 +140,12 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - **Atualizar cadastro** do policial (patente e nome, confirmando com a senha), pelo próprio `ro_entrar`: sem SQL novo. O "Você" do gerador acompanha se ainda estava no formato automático.
    - Testado no modo demonstração: 33 verificações (página inicial, login, registro, duplicado, link inválido, apagar, validar, recusar com motivo, busca, criar evento, rascunho invisível, celular a 390 px), sem erro de JavaScript. Prévia do aluno, página do aluno e Gerador de R.O. continuam iguais.
 
+12. **BPE Central e acesso único** (20 e 21/12/2026).
+   - **Problema relatado:** não dava para criar um usuário de teste. No banco o cadastro novo funcionava (testado em 21/12 com o passaporte `TESTE-CLAUDE`, que pode ser apagado no painel do R.O.); a causa provável era a tela que misturava entrar e criar, com o preenchimento automático do navegador trocando o passaporte e a senha pelos salvos.
+   - **Acesso único na página inicial** (`08_acesso.sql`): abas "Entrar" (passaporte e senha, passaporte lembrado) e "Criar cadastro" (com a senha repetida, `autocomplete=new-password`). O gerador (`ro-acesso.js`) não tem mais formulário: manda para `index.html#/?volta=ro.html`. Textos falam em "Plataforma BPE", não em "cadastro do gerador".
+   - **BPE Central** (`09_central.sql` + `src/plataforma.js` no bot): cópia da categoria "💻 BPE - Central" do Discord, atualizada pelo bot a cada edição, pelo `/central plataforma` e uma vez por dia. O bot só envia com o token (o banco guarda o hash). Imagens por link assinado (HMAC) do Worker, que busca a imagem atual no Discord; links do Imgur no texto também aparecem.
+   - Testado no modo demonstração: acesso (17 verificações), BPE Central (14), página inicial e eventos, postagem, página do aluno e Gerador de R.O. (9 cenários, sem diferença). No bot: `test/plataforma.mjs` e o simulador (266 chamadas).
+
 ## 4. Decisões que valem daqui para frente
 
 - **Eventos:**
@@ -146,7 +154,8 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
   - o crédito é de quem registra o R.O. (o mesmo número só entra uma vez por evento);
   - só conta o que a equipe validou;
   - o ranking mostrado aos policiais não tem passaporte de ninguém.
-- **BPE Central (fase 2):** procedimentos e manuais são para policiais, com o mesmo login simples do gerador. Estratégias táticas não entram na plataforma; ficam nos canais de cada unidade no Discord. Ideia para depois: o bot que edita as ações no Discord também atualizar a plataforma.
+- **BPE Central:** procedimentos e manuais são para policiais, com o acesso da Plataforma BPE. Estratégias táticas não entram na plataforma; ficam nos canais de cada unidade no Discord. **O Discord é a fonte:** a plataforma só lê o que o bot copia; editar continua sendo no Discord. Imagens novas: preferir ShareX/Imgur (link no texto), que não expira.
+- **Acesso:** uma tela só, na página inicial, com "Entrar" e "Criar cadastro" separados. Nenhuma área tem login próprio do policial; todas mandam para a página inicial com `?volta=`.
 
 - **Permissões:**
   - personalização **por área**;
@@ -157,7 +166,7 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
   - entrar em `catalogo_permissoes()` no SQL;
   - entrar em `PERMISSOES` no `app.js`;
   - ser usada nas regras.
-- **Gerador de R.O.:** entrada por passaporte e senha. O aparelho lembra o login até a pessoa clicar em "sair".
+- **Gerador de R.O.:** entrada pela página inicial (passaporte e senha). O aparelho lembra o login até a pessoa clicar em "sair".
 - **Textos para o usuário** em português claro, sem jargão técnico.
 - **Prévia do aluno:**
   - Só funciona com a sessão da equipe (`conteudo.ver` ou `cursos.editar` na área do curso).
@@ -188,7 +197,10 @@ As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos n
 - [ ] Testar a Prévia do aluno no site publicado com um instrutor real (no banco de verdade as regras de leitura são as do `05`).
 - [ ] Eventos: confirmar com a staff da cidade se a premiação em dinheiro do jogo é permitida.
 - [ ] Eventos: dar `eventos.validar` (ou `eventos.gerir`) a quem vai conferir os registros, em Perfis de permissão.
-- [ ] Fase 2: conteúdo das abas BPE e BPE Central.
+- [ ] BPE Central: rodar `08_acesso.sql`, `09_central.sql` (e o hash do token) e o `99`; configurar o segredo do Worker; publicar o bot e registrar o `/central plataforma`; rodar `/central plataforma` uma vez.
+- [ ] Apagar o cadastro de teste `TESTE-CLAUDE` e `TESTE-CL2` no painel do R.O.
+- [ ] Trocar aos poucos as imagens anexadas da Central por links do Imgur (ShareX).
+- [ ] Fase 2: conteúdo da aba BPE.
 - [ ] Opcional: mostrar o link curto do gerador no campo "Link para divulgar" da tela do Gerador de R.O. no painel.
 - [ ] Opcional: criar conta no TinyURL ou no Bitly para ter links editáveis e contagem de cliques.
 

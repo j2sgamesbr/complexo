@@ -160,6 +160,9 @@ function supabaseDB() {
 
     // ---- etapa 4: gerador de R.O.
     async roEntrar(d) { const r = ok(await (await c()).rpc('ro_entrar', { p_patente: d.patente, p_nome: d.nome, p_passaporte: d.passaporte, p_senha: d.senha })); if (r && r.erro) throw new Error(r.erro); return r; },
+    // acesso da Plataforma BPE (08_acesso.sql): entrar só com passaporte e senha; criar só passaporte novo
+    async platEntrar(d) { const r = ok(await (await c()).rpc('plat_entrar', { p_passaporte: d.passaporte, p_senha: d.senha })); if (r && r.erro) throw Object.assign(new Error(r.erro), r); return r; },
+    async platCriar(d) { const r = ok(await (await c()).rpc('plat_criar', { p_patente: d.patente, p_nome: d.nome, p_passaporte: d.passaporte, p_senha: d.senha })); if (r && r.erro) throw Object.assign(new Error(r.erro), r); return r; },
     async roAcesso(chave) { return ok(await (await c()).rpc('ro_acesso', { p_chave: chave })); },
     async roUso(chave, tipo, detalhe) { return ok(await (await c()).rpc('ro_uso', { p_chave: chave, p_tipo: tipo, p_detalhe: detalhe || '' })); },
     async roUsuarios() { return ok(await (await c()).from('ro_usuarios').select(RO_COLS).order('ultimo_acesso', { ascending: false, nullsFirst: false })); },
@@ -173,6 +176,8 @@ function supabaseDB() {
     async evPainel(chave) { return ok(await (await c()).rpc('ev_painel', { p_chave: chave })); },
     async evRegistrar(chave, d) { return ok(await (await c()).rpc('ev_registrar', { p_chave: chave, p_evento: d.evento_id, p_numero: d.numero_ro, p_quando: d.quando, p_local: d.local, p_detidos: d.detidos, p_link: d.link_fotos || '', p_obs: d.observacao || '' })); },
     async evExcluirMeu(chave, id) { return ok(await (await c()).rpc('ev_excluir', { p_chave: chave, p_registro: id })); },
+    // ---- BPE Central (08_central.sql): cópia do Discord, lida com a chave do cadastro do Gerador de R.O.
+    async centralConteudo(chave) { return ok(await (await c()).rpc('central_conteudo', { p_chave: chave })); },
     async eventos() { return ok(await (await c()).from('eventos').select('*').order('inicio', { ascending: false })); },
     async salvarEvento(e) {
       const { id, criado_por, criado_em, atualizado_em, ...d } = e; const s = await c();
@@ -186,6 +191,28 @@ function supabaseDB() {
 
 /* ======================================================= DEMONSTRAÇÃO */
 // Mesmas regras do banco, simplificadas, com dados guardados no navegador (localStorage).
+// BPE Central no modo demonstração: textos de exemplo (o conteúdo real vem do Discord pelo bot)
+function centralDemo() {
+  const ag = new Date().toISOString(), img = (nome) => ({ url: 'img/brasao-512.webp', nome, tipo: 'image/webp', largura: 512, altura: 512 });
+  let n = 0;
+  const it = (secao, texto, o = {}) => ({ id: 'demo-' + (++n), secao, topico_id: null, topico_titulo: '', topico_ordem: 0, topico_fixado: false, ordem: 0, texto, imagens: [], arquivos: [], fixado: false, atualizado_em: ag, ...o });
+  const top = (secao, k, titulo, texto, o = {}) => it(secao, texto, { topico_id: `t-${secao}-${k}`, topico_titulo: titulo, topico_ordem: k, ...o });
+  const itens = [
+    it('mapa', '# 🗺️ Mapa de Bahamas\nSetores de patrulha e pontos de apoio. **Exemplo do modo demonstração.**', { fixado: true, imagens: [img('Mapa Bahamas.png')] }),
+    top('procedimentos', 0, '📌 Leia antes de tudo', '## Como usar a Central\n- Procedimentos valem para todas as unidades\n- Dúvidas: fale com seu superior', { topico_fixado: true }),
+    top('procedimentos', 1, 'Apreensão de itens', '## Apreensão\n1. Revistar o suspeito\n2. Registrar os itens no R.O.\n3. Entregar na delegacia\n> Sempre com testemunha de outro policial.'),
+    top('procedimentos', 2, 'Perímetro', '## Montagem de perímetro\n- Primeira viatura fecha o acesso principal\n- **Nunca** deixar o perímetro sem comunicar no rádio'),
+    it('manuais', '# 📚 Manuais\n- Manual do recruta\n- Manual de abordagem\n-# Exemplo do modo demonstração.'),
+    top('acao-fechada', 0, 'Banco central', '## Ação fechada: banco\n**Efetivo:** 6 policiais\n**Negociador:** oficial mais antigo\n- Perímetro de 2 viaturas\n- Atirador na cobertura'),
+    top('acao-fechada', 1, 'Joalheria', '## Ação fechada: joalheria\n**Efetivo:** 4 policiais\nFoto do posicionamento (exemplo com link do Imgur):\nhttps://i.imgur.com/exemplo.png'),
+    top('acao-de-rua', 0, 'Desmanche', '## Ação de rua: desmanche\n- Chegar em 2 viaturas\n- Cercar as saídas antes da abordagem'),
+    it('viaturas', '# 🚓 Viaturas\n- **BPE:** Viatura padrão\n- **ASU:** Helicóptero\n- **Motor Unit:** Moto', { imagens: [img('viaturas.webp')] }),
+    it('fardamento', '# 👮 Fardamento\nUse a farda da sua unidade em todo o serviço.'),
+  ];
+  const secoes = {}; itens.forEach(i => { secoes[i.secao] = { copiado_em: ag, mensagens: (secoes[i.secao]?.mensagens || 0) + 1 }; });
+  return { itens, secoes };
+}
+
 function demoDB() {
   const CHAVE = 'bpe_demo_v2';
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -534,6 +561,16 @@ function demoDB() {
       else { u = { id: uuid(), chave: uuid(), passaporte: pass, nome: d.nome.trim(), patente: d.patente, senha: sen, status: 'ATIVO', criado_em: agora(), ultimo_acesso: null, acessos: 0, copias: 0, reentrada_liberada: false }; D.ro_usuarios.push(u); }
       return { chave: u.chave, nome: u.nome, patente: u.patente, passaporte: u.passaporte };
     }),
+    platEntrar: (d) => {
+      let u = null; carregar(); u = D.ro_usuarios.find(x => x.passaporte === String(d.passaporte || '').trim().toUpperCase());
+      if (!u) return falha('Este passaporte ainda não tem cadastro na Plataforma BPE. Use "Criar cadastro".');
+      return db.roEntrar({ ...d, patente: u.patente, nome: u.nome });
+    },
+    platCriar: (d) => {
+      carregar(); const u = D.ro_usuarios.find(x => x.passaporte === String(d.passaporte || '').trim().toUpperCase());
+      if (u && u.senha && !u.reentrada_liberada) return falha('Este passaporte já tem cadastro. Use "Entrar" com a sua senha. Esqueceu? Peça à Coordenação para redefinir.');
+      return db.roEntrar(d);
+    },
     roAcesso: (chave) => op(() => {
       const u = D.ro_usuarios.find(x => x.chave === chave); if (!u) throw new Error('Sua sessão expirou. Entre de novo com seu passaporte e senha.');
       if (u.status === 'BLOQUEADO') throw new Error('Seu acesso ao Gerador de R.O. está bloqueado. Fale com a Coordenação.');
@@ -579,6 +616,7 @@ function demoDB() {
         detidos: Number(d.detidos), link_fotos: lk.slice(0, 500), observacao: String(d.observacao || '').trim().slice(0, 500), status: 'PENDENTE', motivo: '', conferido_por: null, conferido_em: null, criado_em: agora() };
       D.evento_registros.push(r); return { id: r.id, numero_ro: num };
     }),
+    centralConteudo: (chave) => op(() => { evUsuario(chave); return centralDemo(); }),
     evExcluirMeu: (chave, id) => op(() => { const u = evUsuario(chave); const k = D.evento_registros.findIndex(r => r.id === id && r.passaporte === u.passaporte && r.status === 'PENDENTE'); if (k < 0) throw new Error('Só dá para apagar registros seus que ainda estão pendentes.'); D.evento_registros.splice(k, 1); return true; }),
     eventos: () => op(() => { evSemente(); exige(evEquipe()); return D.eventos.slice().sort((a, b) => b.inicio.localeCompare(a.inicio)); }),
     salvarEvento: (e) => op(() => {

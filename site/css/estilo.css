@@ -545,3 +545,32 @@ tr.sou-eu td { background: var(--gold-soft); }
 .sheet .seg { flex-wrap: wrap; border-radius: 14px; }
 .sheet { grid-template-columns: minmax(0, 1fr); }
 .ev-gestao .seg { flex-wrap: wrap; border-radius: 14px; } .ev-gestao .panel > * { min-width: 0; }
+
+/* ---------------------------------------------------- BPE Central (cópia do Discord) */
+.cx, .cx-forum > * { min-width: 0; }
+.cx-lista { display: grid; gap: 14px; max-width: 900px; }
+.cx-msg { min-height: 0; display: grid; gap: 10px; }
+.cx-forum { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 18px; align-items: start; }
+.cx-lado { position: sticky; top: 16px; display: grid; gap: 8px; max-height: calc(100vh - 32px); grid-template-rows: auto minmax(0, 1fr); }
+.cx-topicos { display: grid; gap: 2px; overflow-y: auto; align-content: start; }
+.cx-topicos a { padding: 9px 12px; border-radius: var(--r-sm); color: var(--ink); text-decoration: none; font-size: .92rem; border-left: 3px solid transparent; }
+.cx-topicos a:hover { background: var(--sunk); }
+.cx-topicos a[aria-current="page"] { background: var(--sunk); border-left-color: var(--gold); font-weight: 700; }
+.cx-leitura { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 12px; }
+.cx-titulo { margin: 0; }
+.cx-imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.cx-imgs.um { grid-template-columns: minmax(0, 1fr); }
+.cx-imgs img { width: 100%; height: auto; max-height: 720px; object-fit: contain; border-radius: 8px; background: #1e1f22; display: block; }
+.cx-falha { display: block; padding: 14px; border-radius: 8px; background: #1e1f22; color: var(--dc-muted); font-size: .85rem; }
+.cx-arqs { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 860px) {
+  .cx-forum { grid-template-columns: minmax(0, 1fr); }
+  .cx-lado { position: static; max-height: none; }
+  .cx-topicos { max-height: 260px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 4px; }
+}
+
+/* ---------------------------------------------------- acesso da Plataforma BPE (página inicial) */
+.acesso { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--gold); border-radius: var(--r); padding: 18px; box-shadow: var(--shadow); }
+.acesso .acesso-modo { display: flex; width: 100%; }
+.acesso .acesso-modo button { flex: 1; padding: 9px 12px; font-size: .9rem; }
+.acesso .err:empty { display: none; }
