@@ -237,7 +237,8 @@ Registro histórico: no começo, as entregas chegavam como `plataforma-bpe.zip`,
 - [x] BPE Central no ar (21/12/2026): SQL, hash, segredo, bot publicado, `/central plataforma` registrado e 1ª cópia feita (35 mensagens, 18 imagens).
 - [ ] BPE Central: manuais e viaturas ainda não têm mensagem do bot no Discord (abas vazias no site).
 - [ ] Apagar o cadastro de teste `TESTE-CLAUDE` e `TESTE-CL2` (agora em Pessoas → Excluir).
-- [ ] Conta única: rodar o `11_pessoas.sql` e o `99`, publicar, entrar pelo login antigo (`#/entrar?antiga=1`) e unir a conta da Coordenação; depois avisar a equipe para unir as contas (ou unir em Pessoas). Conferir com um teste real que a entrada pela página inicial abre o painel.
+- [x] Conta única no ar (21/12/2026): SQL rodado (`11` e `99`), conta da Coordenação unida e entrada pela página inicial abrindo o painel, conferido pelo Jefferson.
+- [ ] Avisar a equipe para unir as contas antigas (aviso no painel) ou unir em Pessoas.
 - [ ] Coordenador excluído em 21/12/2026: quando ele criar o cadastro e entrar uma vez, dar a Coordenação Geral em Pessoas.
 - [ ] Trocar aos poucos as imagens anexadas da Central por links do Imgur (ShareX).
 - [ ] Fase 2: conteúdo da aba BPE.
