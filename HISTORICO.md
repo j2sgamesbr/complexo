@@ -4,7 +4,7 @@ Registro do que foi construído, das decisões tomadas e do que falta, para dar 
 Leia junto com o `README.md`, que é o manual de instalação e de uso.
 
 Responsável: **Marreta | @J2Sgames** (Coordenação Geral).
-Última atualização: **09/12/2026**.
+Última atualização: **21/12/2026**.
 
 ---
 
@@ -17,14 +17,19 @@ Plataforma web do BPE (Batalhão de Polícia Estadual) para o servidor de FiveM 
 - sala de aula: presença, material, avaliação teórica e prática;
 - relatórios;
 - editor de cursos;
-- Gerador de R.O. com controle de uso.
+- página inicial com o acesso único do policial (Plataforma BPE);
+- Gerador de R.O. com controle de uso;
+- eventos com registro de R.O.s, conferência e ranking;
+- BPE Central: cópia do conteúdo da Central do Discord, feita pelo bot do Discord.
 
 | Item | Onde |
 |---|---|
 | Site (painel da equipe) | https://j2sgamesbr.github.io/complexo/ · link curto **https://tinyurl.com/bpecomplexo** |
 | Gerador de R.O. | https://j2sgamesbr.github.io/complexo/ro.html · link curto **https://tinyurl.com/bpecomplexo-ro** |
 | Repositório (público) | https://github.com/j2sgamesbr/complexo (ramo `main`) |
-| Pasta local | `D:\Jogos\GTA RP\Complexo\BPE\plataforma` (raiz do repositório) |
+| Pasta local | `D:\ClaudeWork\Plataforma BPE` (raiz do repositório; até 21/12/2026 em `D:\Jogos\GTA RP\Complexo\BPE\plataforma`) |
+| BPE Central | https://j2sgamesbr.github.io/complexo/#/central |
+| Bot do Discord (envia a Central) | `D:\ClaudeWork\Discord BPE\bot_atendimento` (Cloudflare Worker `bpe-atendimento`); veja a seção 3.2.1 do `HISTORICO.md` de lá |
 | Banco | Supabase, projeto `vrjbgdulbklpfodpyvuk` (https://vrjbgdulbklpfodpyvuk.supabase.co) |
 
 Os links curtos foram criados no TinyURL **sem conta**. Eles não podem ser editados e não mostram estatísticas, mas valem para sempre.
@@ -43,7 +48,8 @@ Os links curtos foram criados no TinyURL **sem conta**. Eles não podem ser edit
   - `site/js/db.js`: acesso aos dados, tanto o real quanto o de demonstração;
   - `site/js/aula.js`: montagem do material e notas;
   - `site/js/inscricao.js`: página do aluno;
-  - `site/js/ro-acesso.js`: entrada do Gerador de R.O.;
+  - `site/js/discord.js`: prévia no estilo do Discord (`renderDiscord`), usada nos anúncios e na BPE Central;
+  - `site/js/ro-acesso.js`: portão do Gerador de R.O. (sem acesso, manda para a página inicial);
   - `site/ro.html`: o gerador.
 
 ### SQL: ordem de execução
@@ -72,7 +78,7 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
 - **Authentication → URL Configuration → Site URL**: `https://j2sgamesbr.github.io/complexo/`.
 - **Allow new users to sign up**: ligado. O primeiro cadastro virou Coordenação Geral (Marreta, passaporte 11323).
 
-## 3. Linha do tempo (04 a 09/12/2026)
+## 3. Linha do tempo (04 a 21/12/2026)
 
 1. **Etapa 1 publicada.** O repositório foi montado na pasta `plataforma`, com o site em `site/` e o deploy pelo workflow. O README original mandava publicar a raiz, onde não há `index.html`.
    - Chave publishable no `config.js` e supabase-js `@2`.
@@ -152,6 +158,8 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - **Gerenciar o que aparece** (`10_central_visibilidade.sql`): a Coordenação Geral oculta seção, tópico ou mensagem para os policiais, na própria página. Abas sem conteúdo visível somem para o policial.
    - Brasão da página inicial: "Batalhão de Polícia Estadual" numa linha e "Bahamas - Complexo" na de baixo (`SUBTITULO` e `LOCAL` no `config.js`).
 
+14. **Pasta do projeto** (21/12/2026): o repositório passou para `D:\ClaudeWork\Plataforma BPE`, junto dos outros projetos, com um `CLAUDE.md`. Apagadas as cópias antigas (`plataforma-bpe\` e os dois zips de 04/12), que não tinham nada além do que já está no repositório.
+
 ## 4. Decisões que valem daqui para frente
 
 - **Eventos:**
@@ -183,13 +191,13 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
 
 ## 5. Como trabalhar no projeto
 
-- **Publicar:** `git add . && git commit -m "..." && git push` dentro da pasta `plataforma`. O deploy leva cerca de 1 minuto; acompanhe na aba **Actions**.
+- **Publicar:** `git add . && git commit -m "..." && git push` dentro de `D:\ClaudeWork\Plataforma BPE`. O deploy leva cerca de 1 minuto; acompanhe na aba **Actions**.
 - **Quando houver SQL novo:** rode o SQL no Supabase **antes** de publicar o site que depende dele.
 - **Testar sem mexer no banco:** sirva uma cópia de `site/` com `SUPABASE_ANON_KEY: ''` (modo demonstração) e abra no navegador. O modo demonstração tem regras de permissão simplificadas: as regras completas só valem no banco real.
 
 ### Entregas da outra instância do Claude
 
-As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos na raiz, a chave vazia e o supabase-js 2.45.4. O zip pode ser mais novo que a pasta extraída: **sempre use o zip**. Para encaixar:
+Registro histórico: no começo, as entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos na raiz, a chave vazia e o supabase-js 2.45.4. Os zips e a pasta extraída antiga foram apagados em 21/12/2026 (tudo já estava no repositório). Se uma entrega assim voltar a chegar, para encaixar:
 
 1. Copie os arquivos do site para `site/` e os SQL para `supabase/`.
 2. Mantenha a chave publishable, o `@2` e os `?v=dev`.

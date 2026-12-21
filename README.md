@@ -5,7 +5,8 @@ Desenvolvido por **Marreta | @J2Sgames** · Discord: **@J2Sgames** · [Kick](htt
 Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 
 **O que funciona:**
-- **Página inicial:** o brasão à esquerda e, à direita, as boas-vindas e o menu: BPE, BPE Central, Cursos, Gerador de R.O. e Eventos. O policial entra com o mesmo cadastro do Gerador de R.O. (passaporte e senha); Cursos continua com o login da equipe, como antes.
+- **Página inicial:** o brasão à esquerda ("Batalhão de Polícia Estadual" e, embaixo, "Bahamas - Complexo") e, à direita, as boas-vindas, o **acesso da Plataforma BPE** e o menu: BPE, BPE Central, Cursos, Gerador de R.O. e Eventos. O acesso do policial é uma tela só, com as abas **Entrar** (passaporte e senha) e **Criar cadastro**; Cursos continua com o login da equipe, como antes.
+- **BPE Central:** o conteúdo da categoria "💻 BPE - Central" do Discord (mapa, procedimentos, manuais, ação fechada, ação de rua, viaturas e fardamento), copiado pelo bot a cada edição. Busca nos tópicos, botão Copiar nos anúncios e, para a Coordenação Geral, a escolha do que aparece para os policiais.
 - **Eventos:** o policial registra cada R.O. pelo número do tablet; a equipe confere, valida ou recusa, vê o ranking e exporta a planilha. Vale também para quem não está no Discord do BPE.
 - **Equipe:** login com funções (Coordenação Geral, Supervisor, Instrutor e Estagiário), por área (Cursos, Academy). Tema claro, escuro ou automático.
 - **Agenda:** programação de turmas com detecção de choque de horário. Anúncio para o Discord com modelos editáveis, prévia e postagem pelo webhook. Lembretes automáticos 30 e 10 minutos antes.
@@ -14,10 +15,10 @@ Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 - **Conteúdo dos cursos:** material de estudo, questões e critérios práticos editáveis pela supervisão e pela coordenação. Tem barra de formatação, imagens e vídeos do YouTube, histórico com restauração, duplicar curso e importação de material do Word. O conteúdo da plataforma antiga (Acompanhamento e Modulação e Mapeamento) já vem migrado, e o curso de **Pilotagem e Condução Operacional · Motor Unit** já vem com material, prova teórica e prática.
 - **Prévia do aluno:** a equipe percorre o curso como o aluno vê, do anúncio no Discord à prova e à avaliação prática, no computador ou no celular, sem gravar nada. Mostra também uma revisão automática do conteúdo.
 - **Relatórios:** indicadores, alunos por mês, aprovação por curso, instrutores, questões com mais erros, avaliação prática, histórico de cada aluno e exportação em CSV, conforme a permissão de cada um.
-- **Gerador de R.O.:** entrada com passaporte e senha pessoal, criada no primeiro acesso (com patente e nome). Cada acesso e cada relatório copiado ficam registrados para a Coordenação.
+- **Gerador de R.O.:** usa o acesso da Plataforma BPE (sem login próprio: quem não entrou vai para a página inicial e volta). Cada acesso e cada relatório copiado ficam registrados para a Coordenação.
 
 ```
-site/index.html          página inicial (#/), área do policial (#/evento) e painel da equipe (#/agenda…)
+site/index.html          página inicial (#/), área do policial (#/central, #/evento) e painel da equipe (#/agenda…)
 site/inscricao.html      inscrição pública e sala de aula do aluno (abre pelo link do anúncio)
 site/ro.html             Gerador de R.O.
 site/config.js           endereço e chave pública do Supabase
@@ -54,13 +55,13 @@ supabase/                arquivos do banco, em ordem
 
 ## 2. Site (GitHub Pages)
 
-O repositório é `https://github.com/j2sgamesbr/complexo`, na pasta `D:\Jogos\GTA RP\Complexo\BPE\plataforma`.
+O repositório é `https://github.com/j2sgamesbr/complexo`, na pasta `D:\ClaudeWork\Plataforma BPE` (até 21/12/2026 ficava em `D:\Jogos\GTA RP\Complexo\BPE\plataforma`).
 
 - O workflow `.github/workflows/pages.yml` publica a pasta `site/` a cada push. No GitHub, **Settings → Pages → Source** deve estar em **GitHub Actions**. A aba **Actions** mostra o andamento.
 - `site/config.js` já tem a URL e a chave pública (`sb_publishable_...`). Com a chave vazia, o site roda em **modo demonstração**, com dados de exemplo que ficam só no navegador.
 - O site carrega o supabase-js `@2`, a versão 2 mais recente. Não fixe uma versão antiga, porque a chave `sb_publishable_` precisa de versão recente, principalmente no tempo real.
 - Para atualizar: `git add . && git commit -m "atualização" && git push`.
-- Endereços: **https://j2sgamesbr.github.io/complexo/** (página inicial). Login da equipe: **…/complexo/#/entrar**. Eventos: **…/complexo/#/evento**. O Gerador de R.O. fica em **https://j2sgamesbr.github.io/complexo/ro.html**.
+- Endereços: **https://j2sgamesbr.github.io/complexo/** (página inicial). Login da equipe: **…/complexo/#/entrar**. Eventos: **…/complexo/#/evento**. BPE Central: **…/complexo/#/central**. O Gerador de R.O. fica em **https://j2sgamesbr.github.io/complexo/ro.html**.
 - No Supabase, **Authentication → URL Configuration → Site URL** deve ser `https://j2sgamesbr.github.io/complexo/`.
 
 ## 3. Primeiro acesso
@@ -192,7 +193,8 @@ As áreas, a Coordenação Geral e os perfis de permissão são sempre da Coorde
 - As notas são calculadas no banco, e o gabarito nunca vai para o navegador do aluno.
 - A Prévia do aluno só abre com o login da equipe e só para quem pode ver o material e as avaliações do curso. Ela não tem acesso público, então o gabarito continua protegido.
 - O aluno só entra na aula com a chave pessoal dele. Quem sabe apenas o passaporte de alguém não consegue a chave, nem alterar ou cancelar a inscrição dessa pessoa: isso só funciona no aparelho em que ela se inscreveu (ou pelo link pessoal que o instrutor passa).
-- Gerador de R.O.: cada cadastro tem uma senha pessoal, guardada só como hash (bcrypt) no banco. Com passaporte e senha, a pessoa entra em qualquer aparelho, e o aparelho lembra o login até ela clicar em **sair**. Depois de 5 senhas erradas, o passaporte trava por 15 minutos. Se alguém esquecer a senha, a Coordenação clica em **Redefinir senha**: no próximo acesso a pessoa cria uma nova, e os outros aparelhos dela são desconectados.
+- Acesso da Plataforma BPE (cadastro do policial, o mesmo do Gerador de R.O.): cada cadastro tem uma senha pessoal, guardada só como hash (bcrypt) no banco. Com passaporte e senha, a pessoa entra em qualquer aparelho, e o aparelho lembra o login até ela clicar em **Sair**. Depois de 5 senhas erradas, o passaporte trava por 15 minutos. Se alguém esquecer a senha, a Coordenação clica em **Redefinir senha** no painel do R.O.: no próximo acesso a pessoa cria uma nova (em "Criar cadastro" ou "Entrar"), e os outros aparelhos dela são desconectados.
+- BPE Central: o policial só lê pela função `central_conteudo` (com a sessão dele); ninguém lê as tabelas direto. O bot escreve por `central_sincronizar`, com um token cujo hash fica no banco. As imagens passam pelo Worker do bot com endereço assinado.
 - Imagens do material: qualquer um abre uma imagem pelo endereço dela, mas ninguém de fora consegue listar a pasta.
 - Webhooks do Discord ficam só no banco, visíveis para Coordenação e supervisores da área.
 - Só a chave pública (anon) vai no site. A `service_role` nunca deve ser usada aqui.
