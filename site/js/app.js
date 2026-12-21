@@ -1635,7 +1635,8 @@ async function telaPortal(box) {
     el('div', { class: 'porta-arte' }, el('div', { class: 'estrelas' }), el('div', {},
       el('img', { src: 'img/brasao-512.webp', alt: 'Brasão do Batalhão de Polícia Estadual', width: '300', height: '300' }),
       el('h1', { text: CFG.NOME || 'Plataforma BPE' }),
-      el('p', { text: CFG.SUBTITULO || 'Batalhão de Polícia Estadual' })), assinatura()),
+      el('p', { text: CFG.SUBTITULO || 'Batalhão de Polícia Estadual' }),
+      el('p', { class: 'porta-local', text: CFG.LOCAL === undefined ? 'Bahamas - Complexo' : CFG.LOCAL })), assinatura()),
     el('div', { class: 'porta-form' }, el('div', { class: 'stack' },
       el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, seletorTema()),
       el('div', { class: 'stack', style: { gap: '8px' } }, el('span', { class: 'eyebrow', text: 'Bem-vindo' }),
@@ -1703,42 +1704,80 @@ function centralMensagem(i, onde = new Map()) {
     arqs.length ? el('div', { class: 'cx-arqs' }, arqs.map(a => el('a', { class: 'btn ghost sm', href: a.url, target: '_blank', rel: 'noopener noreferrer', text: `📎 ${a.nome || 'Arquivo'}` }))) : null);
 }
 
+// Modo "Gerenciar o que aparece" (só Coordenação Geral, logada na equipe): mostra tudo, com o que está oculto
+// esmaecido, e liga/desliga seção, tópico ou mensagem para os policiais (10_central_visibilidade.sql).
+let centralGerir = (() => { try { return sessionStorage.getItem('bpe_central_gerir') === '1'; } catch (_) { return false; } })();
+const setGerir = (v) => { centralGerir = v; try { sessionStorage.setItem('bpe_central_gerir', v ? '1' : '0'); } catch (_) {} };
+
 async function telaCentral(box) {
-  const u = policial();
-  if (!u) return pedirLogin(box, 'BPE Central');
+  const u = policial(), podeGerir = coord(), gerir = podeGerir && centralGerir;
+  if (!u && !podeGerir) return pedirLogin(box, 'BPE Central');
+  if (!u && podeGerir && !gerir) setGerir(true);
+  const modoGerir = podeGerir && centralGerir;
   const [, secQ, topQ] = location.hash.slice(2).split('?')[0].split('/');
-  if (!centralCache || centralCache.chave !== u.chave || Date.now() - centralCache.quando > 120000) {
-    try { centralCache = { chave: u.chave, quando: Date.now(), dados: await db.centralConteudo(u.chave) }; }
-    catch (e) { if (/sessão expirou|bloqueado/i.test(msg(e))) { sairPolicial(); return pedirLogin(box, 'BPE Central'); } throw e; }
+  const chaveCache = modoGerir ? 'gestao' : u.chave;
+  if (!centralCache || centralCache.chave !== chaveCache || Date.now() - centralCache.quando > 120000) {
+    try { centralCache = { chave: chaveCache, quando: Date.now(), dados: await (modoGerir ? db.centralGestao() : db.centralConteudo(u.chave)) }; }
+    catch (e) { if (!modoGerir && /sessão expirou|bloqueado/i.test(msg(e))) { sairPolicial(); return pedirLogin(box, 'BPE Central'); } throw e; }
   }
-  const { itens = [], secoes = {} } = centralCache.dados || {};
+  const { itens = [], secoes = {}, ocultos = [] } = centralCache.dados || {};
+  const oc = new Set(ocultos.map(o => o.ref));
   const onde = new Map(); itens.forEach(x => { onde.set(x.id, x); if (x.topico_id && !onde.has(x.topico_id)) onde.set(x.topico_id, x); });
-  const msgDe = (x) => centralMensagem(x, onde);
   setTimeout(() => { if (!centralRolar) return; const alvo = document.getElementById('m-' + centralRolar); centralRolar = null; if (alvo) { alvo.scrollIntoView({ behavior: 'smooth', block: 'start' }); alvo.classList.add('cx-alvo'); setTimeout(() => alvo.classList.remove('cx-alvo'), 1600); } }, 120);
+
+  // liga/desliga e redesenha (o conteúdo vem do cache; só a lista de ocultos muda)
+  const alternar = async (tipo, ref, ocultar, bt) => {
+    if (bt) bt.disabled = true;
+    try {
+      await db.centralOcultar(tipo, ref, ocultar);
+      centralCache.dados.ocultos = (centralCache.dados.ocultos || []).filter(o => o.ref !== ref).concat(ocultar ? [{ ref, tipo }] : []);
+      toast(ocultar ? 'Oculto para os policiais' : 'Visível para os policiais'); telaPublica('central');
+    } catch (e) { toast(msg(e)); if (bt) bt.disabled = false; }
+  };
+  const chave = (tipo, ref, oculto, rotulo) => el('button', { type: 'button', class: 'cx-vis' + (oculto ? ' off' : ''), 'aria-pressed': String(!oculto),
+    title: oculto ? `Oculto para os policiais. Clique para mostrar ${rotulo}.` : `Visível para os policiais. Clique para ocultar ${rotulo}.`,
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); alternar(tipo, ref, !oculto, e.currentTarget); } },
+    el('span', { class: 'cx-vis-bola', 'aria-hidden': 'true' }), oculto ? 'Oculto' : 'Visível');
+
+  const msgDe = (x) => {
+    const a = centralMensagem(x, onde);
+    if (modoGerir) {
+      const herdado = oc.has(x.secao) || (x.topico_id && oc.has(x.topico_id));
+      if (oc.has(x.id) || herdado) a.classList.add('cx-oculto');
+      a.prepend(el('div', { class: 'cx-barra' }, el('span', { class: 'small', text: herdado ? 'Oculto junto com a seção ou o tópico' : 'Esta mensagem' }), herdado ? null : chave('mensagem', x.id, oc.has(x.id), 'esta mensagem')));
+    }
+    return a;
+  };
   const com = CENTRAL_SECOES.filter(([k]) => itens.some(i => i.secao === k));
-  const sec = CENTRAL_SECOES.find(([k]) => k === secQ) || com[0] || CENTRAL_SECOES[0];
+  const sec = CENTRAL_SECOES.find(([k]) => k === secQ && (modoGerir || com.some(c => c[0] === k))) || com[0] || CENTRAL_SECOES[0];
   const doSec = itens.filter(i => i.secao === sec[0]).sort((a, b) => a.topico_ordem - b.topico_ordem || a.ordem - b.ordem);
   const cab = el('div', { class: 'stack', style: { gap: '6px' } },
-    el('span', { class: 'eyebrow', text: 'Somente para policiais' }), el('h1', { text: 'BPE Central' }),
-    el('p', { class: 'muted', text: 'O mesmo conteúdo da categoria BPE - Central do Discord, atualizado pelo bot sempre que algo muda por lá.' }));
-  const abas = el('nav', { class: 'abas', 'aria-label': 'Seções da BPE Central' }, CENTRAL_SECOES.map(([k, t, e]) => {
+    el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'flex-end', gap: '10px', flexWrap: 'wrap' } },
+      el('div', { class: 'stack', style: { gap: '6px' } }, el('span', { class: 'eyebrow', text: modoGerir ? 'Coordenação Geral · o que aparece para os policiais' : 'Somente para policiais' }), el('h1', { text: 'BPE Central' })),
+      podeGerir ? el('button', { class: 'btn ' + (modoGerir ? 'acc' : 'ghost') + ' sm', type: 'button', text: modoGerir ? 'Concluir e ver como policial' : 'Gerenciar o que aparece',
+        onclick: () => { if (modoGerir && !u) { toast('Para ver como policial, entre com seu passaporte na página inicial.'); setGerir(false); centralCache = null; location.hash = '#/?volta=central'; return; } setGerir(!modoGerir); centralCache = null; telaPublica('central'); } }) : null),
+    el('p', { class: 'muted', text: modoGerir
+      ? 'Tudo o que o bot copiou do Discord. O que estiver "Oculto" não aparece para os policiais; conteúdo novo chega visível. A escolha continua valendo nas próximas cópias.'
+      : 'O mesmo conteúdo da categoria BPE - Central do Discord, atualizado pelo bot sempre que algo muda por lá.' }));
+  const abas = el('nav', { class: 'abas', 'aria-label': 'Seções da BPE Central' }, (modoGerir ? CENTRAL_SECOES : com).map(([k, t, e]) => {
     const n = new Set(itens.filter(i => i.secao === k).map(i => i.topico_id || i.id)).size;
-    return el('a', { href: `#/central/${k}`, 'aria-current': k === sec[0] ? 'page' : null }, `${e} ${t}`, n ? el('span', { class: 'n', text: String(n) }) : null);
+    return el('a', { href: `#/central/${k}`, 'aria-current': k === sec[0] ? 'page' : null, class: modoGerir && oc.has(k) ? 'cx-aba-oculta' : null },
+      `${e} ${t}`, n ? el('span', { class: 'n', text: String(n) }) : null);
   }));
+  const barraSecao = modoGerir ? el('div', { class: 'cx-barra cx-barra-secao' + (oc.has(sec[0]) ? ' off' : '') },
+    el('span', {}, el('b', { text: `Seção ${sec[1]}` }), oc.has(sec[0]) ? ': oculta inteira para os policiais.' : ': aparece para os policiais.'), chave('secao', sec[0], oc.has(sec[0]), 'a seção inteira')) : null;
   const quando = secoes[sec[0]] && secoes[sec[0]].copiado_em;
   const rodape = el('p', { class: 'small muted', text: quando ? `Copiado do Discord em ${dataHora(quando)}.` : '' });
+  const secao = (...filhos) => el('section', { class: 'cx' + (modoGerir ? ' cx-gerir' : '') }, cab, abas, barraSecao, ...filhos);
   if (!itens.length) {
-    box.append(el('section', { class: 'cx' }, cab, el('div', { class: 'panel stack' }, el('b', { text: 'O conteúdo ainda não foi copiado do Discord.' }),
-      el('p', { class: 'muted', text: 'Assim que a Coordenação rodar /central plataforma no Discord, os procedimentos, manuais e ações aparecem aqui.' }))));
+    box.append(el('section', { class: 'cx' }, cab, el('div', { class: 'panel stack' }, el('b', { text: modoGerir ? 'O conteúdo ainda não foi copiado do Discord.' : 'Nada publicado na BPE Central ainda.' }),
+      el('p', { class: 'muted', text: modoGerir ? 'Rode /central plataforma no Discord para copiar a Central.' : 'Quando a Coordenação liberar, os procedimentos, manuais e ações aparecem aqui.' }))));
     return;
   }
-  if (!doSec.length) { box.append(el('section', { class: 'cx' }, cab, abas, el('div', { class: 'panel muted', text: 'Nada publicado nesta seção ainda.' }))); return; }
+  if (!doSec.length) { box.append(secao(el('div', { class: 'panel muted', text: 'Nada publicado nesta seção no Discord.' }))); return; }
   const topicos = [];
   doSec.forEach(i => { if (!i.topico_id) return; let t = topicos.find(x => x.id === i.topico_id); if (!t) topicos.push(t = { id: i.topico_id, titulo: i.topico_titulo, fixado: i.topico_fixado, msgs: [] }); t.msgs.push(i); });
-  if (!topicos.length) { // canal de texto: as mensagens em sequência
-    box.append(el('section', { class: 'cx' }, cab, abas, el('div', { class: 'cx-lista' }, doSec.map(msgDe)), rodape));
-    return;
-  }
+  if (!topicos.length) { box.append(secao(el('div', { class: 'cx-lista' }, doSec.map(msgDe)), rodape)); return; } // canal de texto
   // fórum: lista de tópicos (com busca) e o tópico aberto
   const comPino = (t) => (t.fixado && !/^📌/.test(t.titulo) ? '📌 ' : '') + t.titulo;
   let atual = topicos.find(t => t.id === topQ) || topicos[0];
@@ -1748,18 +1787,21 @@ async function telaCentral(box) {
   const abrir = (t, rolar) => {
     atual = t; history.replaceState(null, '', `#/central/${sec[0]}/${t.id}`);
     lista.querySelectorAll('a').forEach(a => a.setAttribute('aria-current', a.dataset.id === t.id ? 'page' : 'false'));
-    leitura.replaceChildren(el('h2', { class: 'cx-titulo', text: comPino(t) }), ...t.msgs.map(msgDe));
+    leitura.replaceChildren(el('h2', { class: 'cx-titulo', text: comPino(t) }),
+      modoGerir && !oc.has(sec[0]) ? el('div', { class: 'cx-barra' + (oc.has(t.id) ? ' off' : '') }, el('span', {}, el('b', { text: 'Tópico' }), oc.has(t.id) ? ': oculto inteiro para os policiais.' : ': aparece para os policiais.'), chave('topico', t.id, oc.has(t.id), 'o tópico inteiro')) : null,
+      ...t.msgs.map(msgDe));
     if (rolar && matchMedia('(max-width: 860px)').matches) leitura.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const desenharLista = () => {
     const q = busca.value.trim().toLowerCase();
     const vis = topicos.filter(t => !q || (t.titulo + ' ' + t.msgs.map(m => m.texto).join(' ')).toLowerCase().includes(q));
     lista.replaceChildren(...(vis.length ? vis.map(t => el('a', { href: `#/central/${sec[0]}/${t.id}`, 'data-id': t.id, 'aria-current': t === atual ? 'page' : 'false',
+      class: modoGerir && oc.has(t.id) ? 'cx-top-oculto' : null, title: modoGerir && oc.has(t.id) ? 'Oculto para os policiais' : null,
       onclick: (e) => { e.preventDefault(); abrir(t, true); } }, comPino(t))) : [el('span', { class: 'small muted', text: 'Nenhum tópico encontrado.' })]));
   };
   busca.addEventListener('input', desenharLista);
   desenharLista(); abrir(atual, false);
-  box.append(el('section', { class: 'cx' }, cab, abas, el('div', { class: 'cx-forum' }, el('div', { class: 'cx-lado' }, busca, lista), leitura), rodape));
+  box.append(secao(el('div', { class: 'cx-forum' }, el('div', { class: 'cx-lado' }, busca, lista), leitura), rodape));
 }
 
 /* ------------------------------------------------------------- eventos */

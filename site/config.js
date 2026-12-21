@@ -6,5 +6,6 @@ window.BPE_CONFIG = {
   SUPABASE_URL: 'https://vrjbgdulbklpfodpyvuk.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_vgRZkQibZc0CkQw086Kx3A_s-LrbXzS',
   NOME: 'Plataforma BPE',
-  SUBTITULO: 'Batalhão de Polícia Estadual · Complexo',
+  SUBTITULO: 'Batalhão de Polícia Estadual',
+  LOCAL: 'Bahamas - Complexo',            // 2ª linha embaixo do brasão, na página inicial
 };

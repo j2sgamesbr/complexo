@@ -178,6 +178,12 @@ function supabaseDB() {
     async evExcluirMeu(chave, id) { return ok(await (await c()).rpc('ev_excluir', { p_chave: chave, p_registro: id })); },
     // ---- BPE Central (08_central.sql): cópia do Discord, lida com a chave do cadastro do Gerador de R.O.
     async centralConteudo(chave) { return ok(await (await c()).rpc('central_conteudo', { p_chave: chave })); },
+    // o que aparece para os policiais (10_central_visibilidade.sql): só a Coordenação Geral, logada na equipe
+    async centralGestao() { return ok(await (await c()).rpc('central_gestao')); },
+    async centralOcultar(tipo, ref, ocultar) {
+      const s = await c();
+      return ok(ocultar ? await s.from('central_ocultos').upsert({ ref, tipo }) : await s.from('central_ocultos').delete().eq('ref', ref));
+    },
     async eventos() { return ok(await (await c()).from('eventos').select('*').order('inicio', { ascending: false })); },
     async salvarEvento(e) {
       const { id, criado_por, criado_em, atualizado_em, ...d } = e; const s = await c();
@@ -616,7 +622,16 @@ function demoDB() {
         detidos: Number(d.detidos), link_fotos: lk.slice(0, 500), observacao: String(d.observacao || '').trim().slice(0, 500), status: 'PENDENTE', motivo: '', conferido_por: null, conferido_em: null, criado_em: agora() };
       D.evento_registros.push(r); return { id: r.id, numero_ro: num };
     }),
-    centralConteudo: (chave) => op(() => { evUsuario(chave); return centralDemo(); }),
+    centralConteudo: (chave) => op(() => {
+      evUsuario(chave); const d = centralDemo(), oc = new Set((D.central_ocultos || []).map(o => o.ref));
+      d.itens = d.itens.filter(i => !oc.has(i.secao) && !oc.has(i.id) && !oc.has(i.topico_id || '')); Object.keys(d.secoes).forEach(k => { if (oc.has(k)) delete d.secoes[k]; });
+      return d;
+    }),
+    centralGestao: () => op(() => { if (!coord()) throw new Error('Só a Coordenação Geral escolhe o que aparece na BPE Central.'); return { ...centralDemo(), ocultos: D.central_ocultos || [] }; }),
+    centralOcultar: (tipo, ref, ocultar) => op(() => {
+      exige(coord()); D.central_ocultos = (D.central_ocultos || []).filter(o => o.ref !== ref);
+      if (ocultar) D.central_ocultos.push({ ref, tipo }); return true;
+    }),
     evExcluirMeu: (chave, id) => op(() => { const u = evUsuario(chave); const k = D.evento_registros.findIndex(r => r.id === id && r.passaporte === u.passaporte && r.status === 'PENDENTE'); if (k < 0) throw new Error('Só dá para apagar registros seus que ainda estão pendentes.'); D.evento_registros.splice(k, 1); return true; }),
     eventos: () => op(() => { evSemente(); exige(evEquipe()); return D.eventos.slice().sort((a, b) => b.inicio.localeCompare(a.inicio)); }),
     salvarEvento: (e) => op(() => {

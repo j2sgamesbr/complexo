@@ -256,6 +256,7 @@ a.card:hover, .card:hover { transform: translateY(-2px); box-shadow: var(--shado
 @keyframes flutua { 50% { transform: translateY(-8px); } }
 .porta-arte h1 { font-size: clamp(1.8rem, 3.4vw, 2.6rem); font-stretch: 120%; color: #fff; }
 .porta-arte p { opacity: .8; font-size: 1.02rem; }
+.porta-arte p.porta-local { margin-top: -10px; }
 .porta-form { display: grid; place-items: center; padding: 40px clamp(16px, 4vw, 56px); }
 .porta-form > div { width: min(480px, 100%); }
 
@@ -579,3 +580,17 @@ tr.sou-eu td { background: var(--gold-soft); }
 .cx-copiar:hover { background: #3f4147; }
 .cx-msg { scroll-margin-top: 16px; transition: box-shadow .3s; }
 .cx-msg.cx-alvo { box-shadow: 0 0 0 3px var(--gold); }
+/* BPE Central: gerenciar o que aparece (Coordenação Geral) */
+.cx-barra { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: var(--r-sm); background: var(--sunk); border: 1px dashed var(--line); color: var(--ink); font-size: .88rem; }
+.cx-barra.off { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--sunk)); }
+.cx-barra-secao { margin-bottom: 14px; }
+.cx-msg > .cx-barra { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.15); color: var(--dc-ink); }
+.cx-vis { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 99px; padding: 4px 12px 4px 4px; font: 700 .78rem/1 var(--f-body); cursor: pointer; }
+.cx-vis-bola { width: 30px; height: 18px; border-radius: 99px; background: var(--ok, #2e9e5b); position: relative; transition: background .2s; }
+.cx-vis-bola::after { content: ""; position: absolute; top: 2px; left: 14px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .2s; }
+.cx-vis.off .cx-vis-bola { background: var(--muted); }
+.cx-vis.off .cx-vis-bola::after { left: 2px; }
+.cx-vis:disabled { opacity: .6; }
+.cx-msg.cx-oculto { opacity: .5; outline: 2px dashed var(--bad); outline-offset: -2px; }
+.cx-topicos a.cx-top-oculto { text-decoration: line-through; color: var(--muted); }
+.abas a.cx-aba-oculta { text-decoration: line-through; opacity: .6; }

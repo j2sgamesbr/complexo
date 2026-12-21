@@ -59,7 +59,8 @@ Rodar à mão no **Supabase → SQL Editor**, um arquivo de cada vez, nesta orde
 7. `07_eventos.sql`: eventos (tabelas `eventos` e `evento_registros`, funções `ev_*` para o policial, que usam a chave do cadastro do Gerador de R.O.) e as permissões `eventos.validar` e `eventos.gerir`. Redefine `catalogo_permissoes()`; o `05` foi atualizado com as mesmas chaves.
 8. `08_acesso.sql`: `plat_entrar` e `plat_criar`, o acesso único da página inicial (usam o `ro_entrar` por dentro).
 9. `09_central.sql`: BPE Central (tabelas `central_itens`, `central_secoes`, `central_config`; funções `central_conteudo` e `central_sincronizar`). O hash do token do bot é gravado à parte (comando no fim do arquivo; o valor fica em `D:\ClaudeWork\Discord BPE\bot_atendimento\segredo_plataforma.env.txt`, fora do repositório).
-10. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
+10. `10_central_visibilidade.sql`: o que aparece na BPE Central (tabela `central_ocultos`, `central_gestao()` para a Coordenação Geral; `central_conteudo` passa a filtrar).
+11. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
 
 Regra: **se rodar de novo qualquer arquivo anterior, rode em seguida os arquivos posteriores até o 99.** Todos podem ser rodados de novo sem perder dados.
 
@@ -146,6 +147,11 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - **BPE Central** (`09_central.sql` + `src/plataforma.js` no bot): cópia da categoria "💻 BPE - Central" do Discord, atualizada pelo bot a cada edição, pelo `/central plataforma` e uma vez por dia. O bot só envia com o token (o banco guarda o hash). Imagens por link assinado (HMAC) do Worker, que busca a imagem atual no Discord; links do Imgur no texto também aparecem.
    - Testado no modo demonstração: acesso (17 verificações), BPE Central (14), página inicial e eventos, postagem, página do aluno e Gerador de R.O. (9 cenários, sem diferença). No bot: `test/plataforma.mjs` e o simulador (266 chamadas).
 
+13. **Ajustes da BPE Central e do brasão** (21/12/2026).
+   - Blocos de código de uma linha do Discord (os anúncios `/pmsms`) apareciam vazios: o `renderDiscord` passou a entendê-los. Botão Copiar em cada bloco; links do Discord para outra mensagem da Central levam à mensagem no site.
+   - **Gerenciar o que aparece** (`10_central_visibilidade.sql`): a Coordenação Geral oculta seção, tópico ou mensagem para os policiais, na própria página. Abas sem conteúdo visível somem para o policial.
+   - Brasão da página inicial: "Batalhão de Polícia Estadual" numa linha e "Bahamas - Complexo" na de baixo (`SUBTITULO` e `LOCAL` no `config.js`).
+
 ## 4. Decisões que valem daqui para frente
 
 - **Eventos:**
@@ -155,6 +161,7 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
   - só conta o que a equipe validou;
   - o ranking mostrado aos policiais não tem passaporte de ninguém.
 - **BPE Central:** procedimentos e manuais são para policiais, com o acesso da Plataforma BPE. Estratégias táticas não entram na plataforma; ficam nos canais de cada unidade no Discord. **O Discord é a fonte:** a plataforma só lê o que o bot copia; editar continua sendo no Discord. Imagens novas: preferir ShareX/Imgur (link no texto), que não expira.
+- **BPE Central, o que aparece:** quem decide é a Coordenação Geral, na página da Central. O bot sempre copia tudo; ocultar não apaga nada e vale nas próximas cópias.
 - **Acesso:** uma tela só, na página inicial, com "Entrar" e "Criar cadastro" separados. Nenhuma área tem login próprio do policial; todas mandam para a página inicial com `?volta=`.
 
 - **Permissões:**

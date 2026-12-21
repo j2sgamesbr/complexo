@@ -41,7 +41,8 @@ supabase/                arquivos do banco, em ordem
    7. `supabase/07_eventos.sql`: eventos (registro de R.O.s pelo policial, conferência e ranking) e as permissões `eventos.validar` e `eventos.gerir`.
    8. `supabase/08_acesso.sql`: acesso único da Plataforma BPE na página inicial (`plat_entrar` e `plat_criar`).
    9. `supabase/09_central.sql`: BPE Central, a cópia do Discord enviada pelo bot (`central_conteudo` para o site e `central_sincronizar` para o bot). No final do arquivo está o comando que grava o **hash** do token do bot.
-   10. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
+   10. `supabase/10_central_visibilidade.sql`: a Coordenação Geral escolhe o que aparece na BPE Central (`central_ocultos`, `central_gestao`).
+   11. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
    Todos podem ser rodados de novo sem perder dados. Ao rodar de novo, mantenha a ordem.
 3. **Authentication → Sign In / Providers → Email**:
@@ -116,6 +117,8 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
 O cadastro é o mesmo de antes (tabela `ro_usuarios`), então quem já usava o Gerador de R.O. entra com a mesma senha. O **Gerador de R.O.**, a BPE Central e os Eventos não têm tela de entrada própria: sem acesso, mandam para a página inicial (`#/?volta=...`) e, depois de entrar, a pessoa segue para onde ia. Promovido? **Atualizar cadastro**, na página inicial ou no topo da área do policial, troca patente e nome (pede a senha). Entrar ou registrar no evento **não conta como uso do gerador** no controle do R.O.
 
 **BPE Central (`#/central`).** O conteúdo continua sendo editado no Discord pelo bot (Editar conteúdo, Desfazer edição, `/central novo`). A cada edição o bot copia a seção mexida para a plataforma; `/central plataforma` copia tudo na hora; e há uma cópia diária. Abas por seção; nos fóruns, lista de tópicos com busca. As imagens anexadas no Discord aparecem por um link assinado do Worker do bot (os links do Discord expiram); links de imagem no texto (ShareX/Imgur) também viram imagem. Só policiais com acesso leem; ninguém lê a tabela direto.
+
+**O que aparece na BPE Central (Coordenação Geral).** Logado na equipe como Coordenação Geral, a página da BPE Central mostra o botão **Gerenciar o que aparece**. Nele aparece tudo o que o bot copiou, com chaves Visível/Oculto para a **seção inteira**, o **tópico** ou **cada mensagem**. O que está oculto fica esmaecido para a coordenação e não chega aos policiais (o banco filtra em `central_conteudo`). A escolha fica numa tabela separada, então continua valendo depois de cada cópia do bot; conteúdo novo chega visível. "Concluir e ver como policial" mostra a página como os policiais veem.
 
 **Eventos para o policial (`#/evento`).** Mostra regras, premiação, os próprios números e o ranking (se o evento permitir). O formulário pede número do R.O., data e hora da ocorrência, local, detidos, link do tópico com as fotos (opcional) e observação. O banco recusa: R.O. repetido no mesmo evento, ocorrência fora do período, evento que não está ativo ou fora do prazo, link que não seja `https://`. O policial pode apagar um registro seu enquanto ainda não foi conferido.
 
