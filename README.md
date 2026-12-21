@@ -5,6 +5,8 @@ Desenvolvido por **Marreta | @J2Sgames** · Discord: **@J2Sgames** · [Kick](htt
 Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 
 **O que funciona:**
+- **Página inicial:** o brasão à esquerda e, à direita, as boas-vindas e o menu: BPE, BPE Central, Cursos, Gerador de R.O. e Eventos. O policial entra com o mesmo cadastro do Gerador de R.O. (passaporte e senha); Cursos continua com o login da equipe, como antes.
+- **Eventos:** o policial registra cada R.O. pelo número do tablet; a equipe confere, valida ou recusa, vê o ranking e exporta a planilha. Vale também para quem não está no Discord do BPE.
 - **Equipe:** login com funções (Coordenação Geral, Supervisor, Instrutor e Estagiário), por área (Cursos, Academy). Tema claro, escuro ou automático.
 - **Agenda:** programação de turmas com detecção de choque de horário. Anúncio para o Discord com modelos editáveis, prévia e postagem pelo webhook. Lembretes automáticos 30 e 10 minutos antes.
 - **Inscrição:** link público, lista de inscritos em tempo real.
@@ -15,7 +17,7 @@ Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 - **Gerador de R.O.:** entrada com passaporte e senha pessoal, criada no primeiro acesso (com patente e nome). Cada acesso e cada relatório copiado ficam registrados para a Coordenação.
 
 ```
-site/index.html          painel da equipe
+site/index.html          página inicial (#/), área do policial (#/evento) e painel da equipe (#/agenda…)
 site/inscricao.html      inscrição pública e sala de aula do aluno (abre pelo link do anúncio)
 site/ro.html             Gerador de R.O.
 site/config.js           endereço e chave pública do Supabase
@@ -36,7 +38,8 @@ supabase/                arquivos do banco, em ordem
    4. `supabase/04_editor_cursos.sql`: histórico de alterações, imagens do material (Storage) e duplicar curso.
    5. `supabase/05_perfis_permissao.sql`: perfis de permissão (o que cada pessoa pode fazer, por área) e exclusão de pessoas. Ele redefine as regras de segurança dos arquivos anteriores.
    6. `supabase/06_curso_motor_unit.sql`: cria o curso da Motor Unit (material, 20 questões e 4 critérios práticos). Só insere o que ainda não existe.
-   7. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
+   7. `supabase/07_eventos.sql`: eventos (registro de R.O.s pelo policial, conferência e ranking) e as permissões `eventos.validar` e `eventos.gerir`.
+   8. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
    Todos podem ser rodados de novo sem perder dados. Ao rodar de novo, mantenha a ordem.
 3. **Authentication → Sign In / Providers → Email**:
@@ -54,7 +57,7 @@ O repositório é `https://github.com/j2sgamesbr/complexo`, na pasta `D:\Jogos\G
 - `site/config.js` já tem a URL e a chave pública (`sb_publishable_...`). Com a chave vazia, o site roda em **modo demonstração**, com dados de exemplo que ficam só no navegador.
 - O site carrega o supabase-js `@2`, a versão 2 mais recente. Não fixe uma versão antiga, porque a chave `sb_publishable_` precisa de versão recente, principalmente no tempo real.
 - Para atualizar: `git add . && git commit -m "atualização" && git push`.
-- Endereços: **https://j2sgamesbr.github.io/complexo/**. O Gerador de R.O. fica em **https://j2sgamesbr.github.io/complexo/ro.html**.
+- Endereços: **https://j2sgamesbr.github.io/complexo/** (página inicial). Login da equipe: **…/complexo/#/entrar**. Eventos: **…/complexo/#/evento**. O Gerador de R.O. fica em **https://j2sgamesbr.github.io/complexo/ro.html**.
 - No Supabase, **Authentication → URL Configuration → Site URL** deve ser `https://j2sgamesbr.github.io/complexo/`.
 
 ## 3. Primeiro acesso
@@ -91,6 +94,29 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
 - **Avaliação teórica e prática:** as questões e os critérios, a nota mínima e a opção de o aluno ver a própria nota.
 - **Histórico:** registra cada alteração, com quem fez e quando. "Ver" compara antes e depois, e "Voltar a como estava" ou "Restaurar" desfaz uma alteração, inclusive de algo que foi excluído.
 - **Duplicar curso:** copia o material, as questões e os critérios para um curso novo, na mesma área ou em outra que você supervisione. Serve, por exemplo, para fazer a versão da Academy de um curso. As turmas e os resultados não são copiados.
+
+## Página inicial e Eventos
+
+**Página inicial (`#/`).** Mantém o brasão à esquerda; à direita ficam as boas-vindas e o menu:
+
+| Item | O que abre | Login |
+|---|---|---|
+| BPE | Em construção | do policial |
+| BPE Central | Em construção (procedimentos e manuais para policiais) | do policial |
+| Cursos | O painel da equipe de instrução, como antes | da equipe (`#/entrar`) |
+| Gerador de R.O. | `ro.html` | do policial |
+| Eventos | `#/evento`, área do policial | do policial |
+
+O **login do policial** é o cadastro do Gerador de R.O. (patente, passaporte, nome e senha pessoal). Quem entra pela página inicial já abre o gerador sem digitar de novo, e vice-versa. Entrar ou registrar no evento **não conta como uso do gerador** no controle do R.O.
+
+**Eventos para o policial (`#/evento`).** Mostra regras, premiação, os próprios números e o ranking (se o evento permitir). O formulário pede número do R.O., data e hora da ocorrência, local, detidos, link do tópico com as fotos (opcional) e observação. O banco recusa: R.O. repetido no mesmo evento, ocorrência fora do período, evento que não está ativo ou fora do prazo, link que não seja `https://`. O policial pode apagar um registro seu enquanto ainda não foi conferido.
+
+**Eventos para a equipe (menu Ferramentas → Eventos).**
+- `eventos.gerir`: cria, edita, ativa, encerra e exclui eventos. Situações: **Rascunho** (invisível para os policiais), **Ativo** e **Encerrado** (o ranking fica visível por 30 dias).
+- `eventos.validar`: confere cada registro (Validar, Recusar com motivo, Desfazer).
+- Ranking só com registros validados. Critério por evento: mais detidos (desempate: mais R.O.s) ou mais R.O.s (desempate: mais detidos); empate total: quem chegou primeiro.
+- Exporta a planilha (CSV) dos registros e do ranking para a conferência final.
+- A Coordenação Geral tem as duas permissões. Para outras pessoas, dê em **Perfis de permissão** ou no ajuste individual da Equipe.
 
 ## Prévia do aluno
 

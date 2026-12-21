@@ -167,6 +167,20 @@ function supabaseDB() {
     async roStatus(id, status) { return ok(await (await c()).from('ro_usuarios').update({ status }).eq('id', id).select(RO_COLS).single()); },
     async roExcluir(id) { return ok(await (await c()).from('ro_usuarios').delete().eq('id', id)); },
     async roLiberar(id) { return ok(await (await c()).from('ro_usuarios').update({ reentrada_liberada: true }).eq('id', id).select(RO_COLS).single()); },
+
+    // ---- eventos (07_eventos.sql): quem participa usa a chave do cadastro do Gerador de R.O.; a equipe usa a sessão
+    async evPublicos() { return ok(await (await c()).rpc('ev_publicos')); },
+    async evPainel(chave) { return ok(await (await c()).rpc('ev_painel', { p_chave: chave })); },
+    async evRegistrar(chave, d) { return ok(await (await c()).rpc('ev_registrar', { p_chave: chave, p_evento: d.evento_id, p_numero: d.numero_ro, p_quando: d.quando, p_local: d.local, p_detidos: d.detidos, p_link: d.link_fotos || '', p_obs: d.observacao || '' })); },
+    async evExcluirMeu(chave, id) { return ok(await (await c()).rpc('ev_excluir', { p_chave: chave, p_registro: id })); },
+    async eventos() { return ok(await (await c()).from('eventos').select('*').order('inicio', { ascending: false })); },
+    async salvarEvento(e) {
+      const { id, criado_por, criado_em, atualizado_em, ...d } = e; const s = await c();
+      return ok(id ? await s.from('eventos').update(d).eq('id', id).select().single() : await s.from('eventos').insert(d).select().single());
+    },
+    async excluirEvento(id) { return ok(await (await c()).from('eventos').delete().eq('id', id)); },
+    async evRegistros(eventoId) { return ok(await (await c()).from('evento_registros').select('*').eq('evento_id', eventoId).order('quando', { ascending: false }).limit(5000)); },
+    async conferirRegistro(id, status, motivo) { return ok(await (await c()).from('evento_registros').update({ status, motivo: motivo || '' }).eq('id', id).select().single()); },
   };
 }
 
@@ -333,6 +347,34 @@ function demoDB() {
   const pub = (t) => {
     const c = D.cursos.find(x => x.id === t.curso_id), a = D.areas.find(x => x.id === c.area_id), p = D.perfis.find(x => x.id === t.instrutor_id);
     return { curso: c.nome, area: a.nome, descricao: c.descricao, inicio: t.inicio, fim: t.fim, local: t.local, vagas: t.vagas, status: t.status, instrutor: (p.patente + ' ' + p.nome).trim(), confirmados: D.inscricoes.filter(i => i.turma_id === t.id && i.confirmado).length };
+  };
+  // eventos (demonstração): um evento ativo em Bahamas, com registros de exemplo
+  const evPrazo = (e) => new Date(e.fim).getTime() + (e.prazo_horas || 0) * 3600000;
+  const evEquipe = () => coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR');
+  const evUsuario = (chave) => { const u = D.ro_usuarios.find(x => x.chave === chave); if (!u) throw new Error('Sua sessão expirou. Entre de novo com seu passaporte e senha.'); if (u.status === 'BLOQUEADO') throw new Error('Seu acesso está bloqueado. Fale com a Coordenação do BPE.'); return u; };
+  const evRanking = (e) => {
+    const g = {}; D.evento_registros.filter(r => r.evento_id === e.id && r.status === 'VALIDADO').sort((a, b) => a.criado_em.localeCompare(b.criado_em))
+      .forEach(r => { const x = g[r.passaporte] = g[r.passaporte] || { passaporte: r.passaporte, detidos: 0, ros: 0, ult: '' }; Object.assign(x, { patente: r.patente, nome: r.nome, ult: r.criado_em }); x.detidos += r.detidos; x.ros++; });
+    const [a, b] = e.criterio === 'ROS' ? ['ros', 'detidos'] : ['detidos', 'ros'];
+    return Object.values(g).sort((x, y) => y[a] - x[a] || y[b] - x[b] || x.ult.localeCompare(y.ult)).map(({ ult, ...x }, k) => ({ pos: k + 1, ...x }));
+  };
+  const evSemente = () => {
+    if (D.eventos) return;
+    const ini = new Date(); ini.setDate(ini.getDate() - 3); ini.setHours(18, 0, 0, 0); const fim = new Date(ini); fim.setDate(fim.getDate() + 10); fim.setHours(23, 59, 0, 0);
+    const e = { id: uuid(), nome: 'Operação Bahamas · Patrulha premiada', regiao: 'Bahamas', inicio: ini.toISOString(), fim: fim.toISOString(), prazo_horas: 24, criterio: 'DETIDOS', ranking_publico: true, status: 'ATIVO',
+      descricao: 'Patrulhe em Bahamas e registre aqui cada R.O. com detidos.\n- Vale só ocorrência em Bahamas, dentro do período do evento.\n- O crédito é de quem abriu o R.O. no tablet.\n- Anexe as fotos no tópico do R.O. no Discord da polícia e cole o link aqui.\n- Cada registro é conferido pela Coordenação antes de contar no ranking.',
+      premiacao: '1º lugar: R$ 100.000 · 2º lugar: R$ 50.000 · 3º lugar: R$ 25.000 (dinheiro do jogo)', criado_por: null, criado_em: agora(), atualizado_em: agora() };
+    D.eventos = [e]; D.evento_registros = [];
+    const locais = ['Praia de Bahamas', 'Posto de Bahamas', 'Píer', 'Avenida principal', 'Mercado de Bahamas'];
+    D.ro_usuarios.filter(u => u.status === 'ATIVO').forEach((u, k) => {
+      for (let j = 0; j < 4 - (k % 3); j++) {
+        const q = new Date(ini.getTime() + (k * 7 + j * 13 + 2) * 3600000); if (q > new Date()) continue;
+        const st = j === 0 && k === 1 ? 'RECUSADO' : j === 3 || (k === 3 && j === 1) ? 'PENDENTE' : 'VALIDADO';
+        D.evento_registros.push({ id: uuid(), evento_id: e.id, usuario_id: u.id, passaporte: u.passaporte, nome: u.nome, patente: u.patente, numero_ro: String(48210 + k * 17 + j),
+          quando: q.toISOString(), local: locais[(k + j) % locais.length], detidos: 1 + ((k + j) % 3), link_fotos: 'https://discord.com/channels/exemplo/' + (48210 + k * 17 + j), observacao: '',
+          status: st, motivo: st === 'RECUSADO' ? 'Ocorrência fora de Bahamas.' : '', conferido_por: st === 'PENDENTE' ? null : D.eu, conferido_em: st === 'PENDENTE' ? null : agora(), criado_em: q.toISOString() });
+      }
+    });
   };
   const op = (fn) => { carregar(); try { const r = fn(); gravar(); return espera(r); } catch (e) { return falha(e.message); } };
 
@@ -508,6 +550,51 @@ function demoDB() {
     roStatus: (id, status) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.status = status; const { chave, senha, ...r } = u; return r; }),
     roExcluir: (id) => op(() => { exige(coord()); D.ro_usuarios = D.ro_usuarios.filter(x => x.id !== id); D.ro_usos = D.ro_usos.filter(x => x.usuario_id !== id); return true; }),
     roLiberar: (id) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.reentrada_liberada = true; const { chave, senha, ...r } = u; return r; }),
+
+    // ---- eventos: mesmas regras do 07_eventos.sql, simplificadas
+    evPublicos: () => op(() => { evSemente(); return D.eventos.filter(e => e.status === 'ATIVO' && evPrazo(e) > Date.now()).map(({ id, nome, regiao, inicio, fim }) => ({ id, nome, regiao, inicio, fim })); }),
+    evPainel: (chave) => op(() => {
+      evSemente(); const u = evUsuario(chave);
+      return { eu: { nome: u.nome, patente: u.patente, passaporte: u.passaporte },
+        eventos: D.eventos.filter(e => e.status === 'ATIVO' || (e.status === 'ENCERRADO' && new Date(e.fim).getTime() > Date.now() - 30 * 864e5))
+          .sort((a, b) => (b.status === 'ATIVO') - (a.status === 'ATIVO') || b.fim.localeCompare(a.fim))
+          .map(e => ({ ...e, aberto: e.status === 'ATIVO' && Date.now() >= new Date(e.inicio).getTime() && Date.now() <= evPrazo(e),
+            meus: D.evento_registros.filter(r => r.evento_id === e.id && r.passaporte === u.passaporte).sort((a, b) => b.quando.localeCompare(a.quando)),
+            ranking: e.ranking_publico ? evRanking(e).map(({ passaporte, ...x }) => ({ ...x, eu: passaporte === u.passaporte })) : null })) };
+    }),
+    evRegistrar: (chave, d) => op(() => {
+      evSemente(); const u = evUsuario(chave); const e = D.eventos.find(x => x.id === d.evento_id);
+      const num = String(d.numero_ro || '').replace(/[\s#º°]/g, '').toUpperCase(), q = new Date(d.quando).getTime(), lk = String(d.link_fotos || '').trim();
+      if (!e || e.status !== 'ATIVO') throw new Error('Este evento não está recebendo registros.');
+      if (Date.now() < new Date(e.inicio).getTime()) throw new Error('O evento ainda não começou.');
+      if (Date.now() > evPrazo(e)) throw new Error('O prazo para registrar neste evento acabou.');
+      if (!/^[0-9A-Z-]{1,20}$/.test(num)) throw new Error('Número do R.O. inválido: use o número que o tablet gerou.');
+      if (!q || q < new Date(e.inicio).getTime() || q > new Date(e.fim).getTime()) throw new Error('A ocorrência precisa ter acontecido durante o evento.');
+      if (q > Date.now() + 600000) throw new Error('A data da ocorrência está no futuro.');
+      if (String(d.local || '').trim().length < 2) throw new Error('Informe o local da ocorrência.');
+      if (!(d.detidos >= 1 && d.detidos <= 30)) throw new Error('Informe quantos detidos (de 1 a 30).');
+      if (lk && !/^https:\/\//.test(lk)) throw new Error('O link das fotos precisa começar com https://');
+      if (D.evento_registros.some(r => r.evento_id === e.id && r.numero_ro === num)) throw new Error(`O R.O. ${num} já foi registrado neste evento. Se foi engano de outra pessoa, fale com a Coordenação.`);
+      const r = { id: uuid(), evento_id: e.id, usuario_id: u.id, passaporte: u.passaporte, nome: u.nome, patente: u.patente, numero_ro: num, quando: new Date(q).toISOString(), local: String(d.local).trim().slice(0, 80),
+        detidos: Number(d.detidos), link_fotos: lk.slice(0, 500), observacao: String(d.observacao || '').trim().slice(0, 500), status: 'PENDENTE', motivo: '', conferido_por: null, conferido_em: null, criado_em: agora() };
+      D.evento_registros.push(r); return { id: r.id, numero_ro: num };
+    }),
+    evExcluirMeu: (chave, id) => op(() => { const u = evUsuario(chave); const k = D.evento_registros.findIndex(r => r.id === id && r.passaporte === u.passaporte && r.status === 'PENDENTE'); if (k < 0) throw new Error('Só dá para apagar registros seus que ainda estão pendentes.'); D.evento_registros.splice(k, 1); return true; }),
+    eventos: () => op(() => { evSemente(); exige(evEquipe()); return D.eventos.slice().sort((a, b) => b.inicio.localeCompare(a.inicio)); }),
+    salvarEvento: (e) => op(() => {
+      evSemente(); exige(coord());
+      if (!e.nome || e.nome.trim().length < 3) throw new Error('Dê um nome ao evento (pelo menos 3 letras).');
+      if (!(new Date(e.fim) > new Date(e.inicio))) throw new Error('O fim precisa ser depois do início.');
+      const atual = e.id && D.eventos.find(x => x.id === e.id);
+      if (atual) return Object.assign(atual, e, { atualizado_em: agora() });
+      const novo = { ...e, id: uuid(), criado_por: D.eu, criado_em: agora(), atualizado_em: agora() }; D.eventos.push(novo); return novo;
+    }),
+    excluirEvento: (id) => op(() => { exige(coord()); D.eventos = D.eventos.filter(e => e.id !== id); D.evento_registros = D.evento_registros.filter(r => r.evento_id !== id); return null; }),
+    evRegistros: (id) => op(() => { evSemente(); exige(evEquipe()); return D.evento_registros.filter(r => r.evento_id === id).sort((a, b) => b.quando.localeCompare(a.quando)); }),
+    conferirRegistro: (id, status, motivo) => op(() => {
+      exige(evEquipe()); const r = D.evento_registros.find(x => x.id === id);
+      Object.assign(r, { status, motivo: status === 'RECUSADO' ? String(motivo || '').slice(0, 300) : '', conferido_por: status === 'PENDENTE' ? null : D.eu, conferido_em: status === 'PENDENTE' ? null : agora() }); return r;
+    }),
     excluirInscricao: (id) => op(() => { const i = D.inscricoes.find(x => x.id === id); const t = D.turmas.find(x => x.id === i.turma_id); exige(gere(areaCurso(t.curso_id)) || t.instrutor_id === D.eu); D.inscricoes = D.inscricoes.filter(x => x.id !== id); return true; }),
     assinar(tid, cb) {
       const foto = () => JSON.stringify([D.inscricoes.filter(i => i.turma_id === tid), D.provas.filter(p => p.turma_id === tid).length, D.avaliacoes.filter(a => a.turma_id === tid)]);

@@ -28,7 +28,9 @@ language sql immutable as $$
     'equipe.gerir',        -- incluir e ajustar pessoas na equipe da área
     'equipe.aprovar',      -- aprovar, bloquear e reativar acessos à plataforma
     'ro.ver',              -- ver o controle do Gerador de R.O.
-    'ro.gerir'             -- bloquear, redefinir senha e excluir cadastros do Gerador de R.O.
+    'ro.gerir',            -- bloquear, redefinir senha e excluir cadastros do Gerador de R.O.
+    'eventos.validar',     -- ver os registros dos eventos e validar ou recusar (07_eventos.sql)
+    'eventos.gerir'        -- criar, editar, ativar e encerrar eventos (07_eventos.sql)
   ]::text[];
 $$;
 

@@ -29,6 +29,10 @@ const PERMISSOES = [
     ['ro.ver', 'Ver o controle do Gerador de R.O.', 'Vê quem usa o gerador e quantos relatórios cada um copiou.'],
     ['ro.gerir', 'Gerenciar o Gerador de R.O.', 'Bloqueia, redefine senha e exclui cadastros do gerador.'],
   ]],
+  ['Eventos', [
+    ['eventos.validar', 'Validar registros dos eventos', 'Vê os R.O.s registrados nos eventos, valida ou recusa, e exporta a planilha.'],
+    ['eventos.gerir', 'Gerenciar eventos', 'Cria, edita, ativa, encerra e exclui eventos; também valida os registros.'],
+  ]],
 ];
 const PERM_ROT = Object.fromEntries(PERMISSOES.flatMap(([, l]) => l.map(([k, r]) => [k, r])));
 const STATUS_T = { AGENDADA: ['p-info', 'Agendada'], EM_ANDAMENTO: ['p-ok', 'Em andamento'], CONCLUIDA: ['p-off', 'Concluída'], CANCELADA: ['p-bad', 'Cancelada'] };
@@ -62,7 +66,7 @@ function confirmar(onde, texto, okTxt, fn, extra) {
       el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: () => cf.remove() })));
   onde.append(cf); cf.scrollIntoView({ block: 'nearest' });
 }
-function abrirSheet(...kids) { const s = $('#sheet-in'); s.textContent = ''; s.classList.remove('largo'); s.append(...kids); $('#sheet').hidden = false; $('#sheet').scrollTop = 0; }
+function abrirSheet(...kids) { const s = $('#sheet-in'); s.textContent = ''; s.classList.remove('largo', 'estreito'); s.append(...kids); $('#sheet').hidden = false; $('#sheet').scrollTop = 0; }
 function fecharSheet() { $('#sheet').hidden = true; }
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') fecharSheet(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) fecharSheet(); });
@@ -116,6 +120,10 @@ const ICO = {
   sol: SVG('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   lua: SVG('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>'),
   auto: SVG('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>'),
+  inicio: SVG('<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5M10 20v-5.5h4V20"/>'),
+  eventos: SVG('<path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20.5h7M9.5 17h5v3.5h-5Z"/>'),
+  bpe: SVG('<path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V6L12 3Z"/><path d="m12 8 1.2 2.5 2.8.4-2 2 .5 2.8L12 14.4l-2.5 1.3.5-2.8-2-2 2.8-.4Z"/>'),
+  central: SVG('<path d="M12 6.5C10.5 5 8 4.5 4 4.5v14c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2v-14c-4 0-6.5.5-8 2Z"/><path d="M12 6.5v14"/>'),
   sair: SVG('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/>'),
 };
 
@@ -144,8 +152,8 @@ const assinatura = () => el('div', { class: 'assinatura' }, 'Desenvolvido por ',
   'Discord: ', el('b', { text: '@' + DEV.discord, title: 'Usuário no Discord' }), ' · ', el('a', { href: DEV.kick, target: '_blank', rel: 'noopener', text: 'Kick' }));
 const iniciais = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 
-function montarBarra() {
-  const logado = !!(S.eu && S.eu.status === 'ATIVO');
+function montarBarra(publica) {
+  const logado = !publica && !!(S.eu && S.eu.status === 'ATIVO');
   $('#side').hidden = $('#topo').hidden = !logado;
   $('#shell').classList.toggle('sem-menu', !logado);
   if (!logado) return;
@@ -153,9 +161,10 @@ function montarBarra() {
   const veRO = temPermAlgum('ro.ver') || temPermAlgum('ro.gerir');
   const menu = $('#menu'); menu.textContent = '';
   const item = (r, t, n) => el('a', { href: '#/' + r, 'data-r': r, onclick: () => abrirMenu(false) }, el('span', { html: ICO[r], style: { display: 'contents' } }), t, n ? el('span', { class: 'dot', text: String(n), title: `${n} aguardando aprovação` }) : null);
-  menu.append(el('span', { class: 'grupo', text: 'Operação' }), item('agenda', 'Agenda de cursos'), item('cursos', 'Cursos'), item('anuncios', 'Anúncios do Discord'),
+  menu.append(item('inicio', 'Página inicial'), el('span', { class: 'grupo', text: 'Operação' }), item('agenda', 'Agenda de cursos'), item('cursos', 'Cursos'), item('anuncios', 'Anúncios do Discord'),
     el('span', { class: 'grupo', text: 'Análise' }), item('relatorios', 'Relatórios'));
   menu.append(el('span', { class: 'grupo', text: 'Ferramentas' }), veRO ? item('ro', 'Gerador de R.O.') : el('a', { href: 'ro.html', target: DEMO ? null : '_blank' }, el('span', { html: ICO.ro, style: { display: 'contents' } }), 'Gerador de R.O.'));
+  if (podeEventos()) menu.append(item('eventos', 'Eventos'));
   const gest = [areasCom('cursos.editar').length && item('editor', 'Editor de cursos'),
     (temPermAlgum('equipe.gerir') || temPermAlgum('equipe.aprovar')) && item('equipe', 'Equipe', pend),
     coord() && item('permissoes', 'Perfis de permissão'),
@@ -200,15 +209,23 @@ async function iniciar() {
   $('#sub-plat').textContent = CFG.SUBTITULO || '';
   const id = await db.sessao().catch(() => null);
   S.eu = id ? await db.meuPerfil().catch(() => null) : null;
+  S.carregado = false;
   await montarDemo();
+  const r = rotaDe();
+  if (PUBLICAS.has(r)) { montarBarra(true); return telaPublica(r); } // página inicial e área do policial: sem a barra da equipe
   if (!S.eu) { montarBarra(); return telaLogin(); }
   if (S.eu.status !== 'ATIVO') { montarBarra(); return telaPendente(); }
-  await carregarTudo();
+  await carregarTudo(); S.carregado = true;
   db.marcarAcesso().catch(() => {});
+  if (r === 'entrar') history.replaceState(null, '', '#/agenda');
   montarBarra();
   rotear();
 }
-window.addEventListener('hashchange', () => { if (S.eu && S.eu.status === 'ATIVO') rotear(); });
+window.addEventListener('hashchange', () => {
+  const r = rotaDe();
+  if (!PUBLICAS.has(r) && S.carregado && S.eu && S.eu.status === 'ATIVO') { if ($('#side').hidden) montarBarra(); rotear(); }
+  else iniciar();
+});
 
 function rotear() {
   fecharSheet();
@@ -218,7 +235,7 @@ function rotear() {
   const navCurso = S.areas.some(a => temPerm('cursos.editar', a.id)) ? 'editor' : 'cursos';
   marcarNav({ curso: navCurso, previa: navCurso, turma: 'agenda', programar: 'agenda' }[rota] || rota);
   const app = $('#app');
-  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, previa: telaPrevia, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
+  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, previa: telaPrevia, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, eventos: telaEventos, anuncios: telaAnuncios, equipe: telaEquipe, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
   // monta a tela fora da página e só troca se ainda for a navegação mais recente
   const seq = ++rotaSeq, box = el('div');
   Promise.resolve().then(() => (telas[rota] || telaAgenda)(box, id, q))
@@ -278,7 +295,7 @@ function telaLogin() {
       el('h1', { text: CFG.NOME || 'Plataforma BPE' }),
       el('p', { text: 'Agenda de cursos, turmas, inscrições e avisos no Discord num só lugar, para toda a equipe de instrução.' })), assinatura()),
     el('div', { class: 'porta-form' }, el('div', { class: 'stack' },
-      el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, seletorTema()),
+      el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('a', { class: 'lnk', href: '#/', text: '‹ Página inicial' }), seletorTema()),
       el('div', { class: 'stack', style: { gap: '8px' } }, el('span', { class: 'eyebrow', text: 'Acesso da equipe' }), el('h1', { text: 'Entrar na plataforma' }),
         el('p', { class: 'muted', text: 'Coordenação, supervisão, instrutores e estagiários. Quem vai fazer um curso não precisa de conta: usa o link de inscrição do anúncio.' })),
       DEMO ? el('div', { class: 'note n-info' }, el('b', { text: 'Demonstração' }), el('span', { text: 'Escolha um perfil na faixa de cima para ver a plataforma como cada função.' })) : null,
@@ -1431,6 +1448,365 @@ async function telaRO(app) {
   app.append(el('div', { class: 'panel stack' }, el('h2', { text: 'Quem usa' }), el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Policial', 'Passaporte', 'Cadastro', 'Último uso', 'Acessos', 'Relatórios', 'Situação', ''].map(h => el('th', { text: h })))), tb))));
 }
 
+
+/* ============================================== página inicial e área do policial */
+// Identidade do policial: o mesmo cadastro do Gerador de R.O. (passaporte + senha), guardado em 'bpe_ro'
+// (o gerador lê a mesma chave, então quem entra aqui já abre o gerador sem digitar de novo).
+const RO_K = 'bpe_ro';
+const lerRO = () => { try { return JSON.parse(localStorage.getItem(RO_K) || 'null') || {}; } catch (_) { return {}; } };
+const policial = () => { const v = lerRO(); return v.chave ? v : null; };
+const gravarPolicial = (v) => { try { if (v) localStorage.setItem(RO_K, JSON.stringify(v)); else localStorage.removeItem(RO_K); } catch (_) {} };
+const sairPolicial = () => { const v = lerRO(); gravarPolicial({ patente: v.patente, nome: v.nome, passaporte: v.passaporte }); }; // deixa os dados preenchidos para a próxima entrada
+const PUBLICAS = new Set(['', 'inicio', 'evento', 'bpe', 'central']);
+const rotaDe = () => (location.hash.slice(2) || '').split('?')[0].split('/')[0];
+const localDe = (iso) => { const d = new Date(iso); return `${isoDia(d)}T${fmtHora(d)}`; };
+const dataHora = (iso) => { const d = new Date(iso); return `${dataCurta(d)} ${fmtHora(d)}`; };
+
+function telaPublica(r) {
+  const app = $('#app'); app.textContent = ''; app.classList.add('cheio'); app.classList.remove('entra');
+  const seq = ++rotaSeq, box = el('div', { class: 'pub' });
+  const fn = { evento: telaEventoPolicial, bpe: telaEmBreve, central: telaEmBreve }[r] || telaPortal;
+  Promise.resolve().then(() => fn(box, r))
+    .catch(e => box.append(el('div', { class: 'note n-bad' }, el('b', { text: 'Erro' }), el('span', { text: msg(e) }))))
+    .then(() => {
+      if (seq !== rotaSeq) return;
+      void app.offsetWidth; app.classList.add('entra');
+      app.replaceChildren(...(fn === telaPortal ? box.childNodes : [topoPublico(), box])); window.scrollTo(0, 0); desenharTema();
+    });
+}
+
+function topoPublico() {
+  const u = policial();
+  return el('header', { class: 'pub-topo' },
+    el('a', { class: 'pub-marca', href: '#/' }, el('img', { src: 'img/brasao-96.png', alt: '', width: '38', height: '38' }),
+      el('span', {}, el('b', { text: CFG.NOME || 'Plataforma BPE' }), el('span', { text: 'Página inicial' }))),
+    el('div', { class: 'row', style: { gap: '14px' } },
+      u ? el('span', { class: 'pub-eu' }, el('b', { text: `${u.patente} ${u.nome}` }), ' · ', el('button', { class: 'lnk', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); location.hash = '#/'; } })) : null,
+      seletorTema()));
+}
+
+// cadastro simples do policial (o mesmo do Gerador de R.O.): na primeira vez cria, nas próximas confere a senha
+function loginPolicial(depois, destino) {
+  const v = lerRO();
+  const pat = el('select', {}, opt('', 'Selecione'), PATENTES.map(p => opt(p, p, p === v.patente)));
+  const pass = el('input', { type: 'text', name: 'username', inputmode: 'numeric', maxlength: '12', autocomplete: 'username', value: v.passaporte || '' });
+  const nome = el('input', { type: 'text', maxlength: '60', autocomplete: 'off', value: v.nome || '' });
+  const sen = el('input', { type: 'password', name: 'password', maxlength: '72', autocomplete: 'current-password' });
+  const err = el('div', { class: 'err' }), bt = el('button', { class: 'btn acc', type: 'submit', text: 'Entrar' });
+  const esq = el('div', { class: 'note n-info', hidden: true }, el('b', { text: 'Esqueceu a senha?' }),
+    el('span', { text: 'Peça à Coordenação do BPE, no Discord, para redefinir sua senha do Gerador de R.O., informando seu passaporte. Quando liberarem, volte aqui e digite uma senha nova: ela passa a valer a partir daí.' }));
+  const f = el('form', { class: 'stack', novalidate: true },
+    el('div', { class: 'stack', style: { gap: '6px' } }, el('span', { class: 'eyebrow', text: destino ? `Para abrir: ${destino}` : 'Acesso do policial' }),
+      el('h2', { text: 'Entrar com seu passaporte' }),
+      el('p', { class: 'small muted', text: 'É o mesmo cadastro do Gerador de R.O. Na primeira vez, o cadastro é criado com a senha que você escolher. Não precisa estar no Discord do BPE.' })),
+    el('div', { class: 'grid2' }, campo('Patente', pat), campo('Passaporte', pass)), campo('Nome no jogo', nome),
+    campo('Senha pessoal', sen, 'Primeira vez? Crie uma senha com pelo menos 4 caracteres e guarde. Nas próximas, use a mesma, em qualquer aparelho.'), err,
+    el('div', { class: 'row' }, bt, el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet }),
+      el('button', { class: 'lnk', type: 'button', text: 'Esqueci minha senha', onclick: () => (esq.hidden = !esq.hidden) })), esq);
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault(); err.textContent = '';
+    const d = { patente: pat.value, passaporte: pass.value.trim(), nome: nome.value.trim(), senha: sen.value };
+    if (!d.patente || !d.passaporte || !d.nome) return (err.textContent = 'Preencha patente, passaporte e nome.');
+    if (d.senha.length < 4) return (err.textContent = 'Informe sua senha (na primeira vez, crie uma com pelo menos 4 caracteres).');
+    bt.disabled = true;
+    try { const r = await db.roEntrar(d); gravarPolicial(r); fecharSheet(); toast(`Bem-vindo, ${r.patente} ${r.nome}`); if (depois) depois(); }
+    catch (e) { err.textContent = msg(e); bt.disabled = false; if (/senha incorreta|senhas erradas/i.test(msg(e))) esq.hidden = false; }
+  });
+  abrirSheet(f); $('#sheet-in').classList.add('estreito');
+  setTimeout(() => (v.passaporte && v.nome && v.patente ? sen : pat).focus(), 60);
+}
+
+function pedirLogin(box, oque) {
+  box.append(el('section', { class: 'narrow' }, el('div', { class: 'panel stack' },
+    el('span', { class: 'eyebrow', text: 'Acesso do policial' }), el('h1', { text: oque }),
+    el('p', { class: 'muted', text: 'Entre com o mesmo cadastro do Gerador de R.O. (passaporte e senha) para continuar.' }),
+    el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Entrar', onclick: () => loginPolicial(() => telaPublica(rotaDe()), oque) }),
+      el('a', { class: 'btn ghost', href: '#/', text: 'Página inicial' })))));
+}
+
+async function telaPortal(box) {
+  const u = policial();
+  const ev = (await db.evPublicos().catch(() => []))[0];
+  const instrutor = !!(S.eu && S.eu.status === 'ATIVO');
+  const ITENS = [
+    { t: 'BPE', d: 'O batalhão: unidades, hierarquia e contatos.', ico: ICO.bpe, tag: 'Em breve', vai: '#/bpe', login: true },
+    { t: 'BPE Central', d: 'Procedimentos e manuais para policiais.', ico: ICO.central, tag: 'Em breve', vai: '#/central', login: true },
+    { t: 'Cursos', d: instrutor ? 'Agenda de cursos e controle da equipe de instrução. Você já está conectado.' : 'Agenda de cursos e controle da equipe de instrução.', ico: ICO.cursos, tag: 'Equipe de instrução', vai: instrutor ? '#/agenda' : '#/entrar' },
+    { t: 'Gerador de R.O.', d: 'Monte o relatório de ocorrência para colar no tablet.', ico: ICO.ro, vai: 'ro.html', login: true },
+    { t: 'Eventos', d: ev ? `${ev.nome} · até ${dataHora(ev.fim)}` : 'Eventos e premiações do BPE.', ico: ICO.eventos, tag: ev ? 'Em andamento' : null, vai: '#/evento', login: true, destaque: !!ev },
+  ];
+  const ir = (it) => { if (it.vai.startsWith('#')) location.hash = it.vai; else location.href = it.vai; };
+  const menu = el('nav', { class: 'portal-menu', 'aria-label': 'Áreas da plataforma' }, ITENS.map(it =>
+    el('a', { href: it.vai, class: 'portal-item' + (it.destaque ? ' destaque' : ''), onclick: (e) => { if (it.login && !policial()) { e.preventDefault(); loginPolicial(() => ir(it), it.t); } } },
+      el('span', { class: 'pi-ico', html: it.ico }),
+      el('span', { class: 'pi-txt' }, el('b', {}, it.t, it.tag ? el('span', { class: 'pi-tag', text: it.tag }) : null), el('span', { text: it.d })),
+      el('span', { class: 'pi-seta', 'aria-hidden': 'true', text: '›' }))));
+  const quem = u
+    ? el('div', { class: 'portal-eu' }, el('span', { class: 'av', text: iniciais(u.nome) }),
+        el('span', { class: 'grow' }, el('b', { text: `${u.patente} ${u.nome}` }), el('span', { class: 'small muted', text: `Passaporte ${u.passaporte}` })),
+        el('button', { class: 'btn ghost sm', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); telaPublica(''); } }))
+    : el('div', { class: 'portal-eu' }, el('span', { class: 'grow small muted', text: 'Para acessar, entre com o mesmo cadastro do Gerador de R.O. (passaporte e senha). Na primeira vez, o cadastro é criado na hora.' }),
+        el('button', { class: 'btn acc sm', type: 'button', text: 'Entrar', onclick: () => loginPolicial(() => telaPublica('')) }));
+  box.append(el('div', { class: 'porta' },
+    el('div', { class: 'porta-arte' }, el('div', { class: 'estrelas' }), el('div', {},
+      el('img', { src: 'img/brasao-512.webp', alt: 'Brasão do Batalhão de Polícia Estadual', width: '300', height: '300' }),
+      el('h1', { text: CFG.NOME || 'Plataforma BPE' }),
+      el('p', { text: CFG.SUBTITULO || 'Batalhão de Polícia Estadual' })), assinatura()),
+    el('div', { class: 'porta-form' }, el('div', { class: 'stack' },
+      el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, seletorTema()),
+      el('div', { class: 'stack', style: { gap: '8px' } }, el('span', { class: 'eyebrow', text: 'Bem-vindo' }),
+        el('h1', { text: u ? `Olá, ${u.patente} ${u.nome}` : 'Bem-vindo à Plataforma BPE' }),
+        el('p', { class: 'muted', text: 'O Batalhão de Polícia Estadual num só lugar: procedimentos, cursos, Gerador de R.O. e eventos.' })),
+      quem, menu))));
+}
+
+function telaEmBreve(box, r) {
+  const [t, d] = r === 'bpe' ? ['BPE', 'O batalhão: unidades, hierarquia e contatos.'] : ['BPE Central', 'Procedimentos e manuais para policiais: apreensões, informes, regras de ação, perímetro, R.O. e fardamento.'];
+  if (!policial()) return pedirLogin(box, t);
+  box.append(el('section', { class: 'narrow' }, el('div', { class: 'panel stack' },
+    el('span', { class: 'eyebrow', text: 'Em construção' }), el('h1', { text: t }), el('p', { class: 'muted', text: d }),
+    el('p', { text: 'Esta área ainda está sendo preparada e vai aparecer aqui em breve.' }),
+    el('div', {}, el('a', { class: 'btn ghost', href: '#/', text: 'Voltar à página inicial' })))));
+}
+
+/* ------------------------------------------------------------- eventos */
+const CRIT_TXT = { DETIDOS: 'Ranking pelo número de detidos nos R.O.s validados. Empate: quem tiver mais R.O.s validados.', ROS: 'Ranking pelo número de R.O.s validados. Empate: quem tiver mais detidos.' };
+const REG_ST = { PENDENTE: ['p-warn', 'Aguardando conferência'], VALIDADO: ['p-ok', 'Validado'], RECUSADO: ['p-bad', 'Recusado'] };
+const EV_ST = { RASCUNHO: ['p-off', 'Rascunho'], ATIVO: ['p-ok', 'Ativo'], ENCERRADO: ['p-info', 'Encerrado'] };
+const medalha = (p) => ['🥇', '🥈', '🥉'][p - 1] || `${p}º`;
+const linkFotos = (u) => (/^https:\/\//.test(u || '') ? el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', text: 'Abrir' }) : el('span', { class: 'muted', text: '—' }));
+function textoRegras(t) { // linhas que começam com "- " viram lista
+  const out = []; let ul = null;
+  String(t || '').split('\n').forEach(l => {
+    const m = l.match(/^\s*[-•]\s+(.*)/);
+    if (m) { if (!ul) out.push(ul = el('ul', { class: 'regras' })); ul.append(el('li', { text: m[1] })); }
+    else { ul = null; if (l.trim()) out.push(el('p', { text: l })); }
+  });
+  return out;
+}
+// mesma regra do banco (ev_ranking): só validados; critério principal, desempate, e quem chegou primeiro
+function rankingDe(e, regs) {
+  const g = {};
+  regs.filter(r => r.status === 'VALIDADO').sort((a, b) => a.criado_em.localeCompare(b.criado_em)).forEach(r => {
+    const x = g[r.passaporte] = g[r.passaporte] || { passaporte: r.passaporte, detidos: 0, ros: 0 };
+    Object.assign(x, { patente: r.patente, nome: r.nome, ult: r.criado_em }); x.detidos += r.detidos; x.ros++;
+  });
+  const [a, b] = e.criterio === 'ROS' ? ['ros', 'detidos'] : ['detidos', 'ros'];
+  return Object.values(g).sort((x, y) => y[a] - x[a] || y[b] - x[b] || x.ult.localeCompare(y.ult)).map((x, k) => ({ ...x, pos: k + 1 }));
+}
+function tabelaRanking(lista, comPassaporte) {
+  const tb = el('tbody');
+  lista.forEach(x => tb.append(el('tr', { class: x.eu ? 'sou-eu' : null }, el('td', { class: 'mono', text: medalha(x.pos) }),
+    el('td', {}, el('strong', { text: `${x.patente} ${x.nome}` }), x.eu ? el('span', { class: 'pill p-info', style: { marginLeft: '8px' }, text: 'Você' }) : null),
+    comPassaporte ? el('td', { class: 'mono', text: x.passaporte }) : null,
+    el('td', { class: 'mono', text: String(x.detidos) }), el('td', { class: 'mono', text: String(x.ros) }))));
+  if (!lista.length) tb.append(el('tr', {}, el('td', { colspan: comPassaporte ? '5' : '4', class: 'empty', text: 'Nenhum R.O. validado ainda.' })));
+  return el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Posição', 'Policial', comPassaporte ? 'Passaporte' : null, 'Detidos', 'R.O.s'].filter(Boolean).map(h => el('th', { text: h })))), tb));
+}
+
+async function telaEventoPolicial(box) {
+  const u = policial(); if (!u) return pedirLogin(box, 'Eventos');
+  let p;
+  try { p = await db.evPainel(u.chave); }
+  catch (e) { if (/sessão expirou/i.test(msg(e))) { sairPolicial(); return pedirLogin(box, 'Eventos'); } throw e; }
+  box.append(el('div', { class: 'head' }, el('div', { class: 'stack' }, el('span', { class: 'eyebrow', text: 'Batalhão de Polícia Estadual' }), el('h1', { text: 'Eventos' }),
+    el('p', { class: 'muted', text: 'Registre aqui cada R.O. com o número gerado no tablet. A Coordenação confere cada registro antes de ele contar no ranking.' }))));
+  if (!p.eventos.length) { box.append(el('div', { class: 'panel empty', text: 'Nenhum evento em andamento agora. Fique de olho nos avisos do Discord da polícia.' })); return; }
+  p.eventos.forEach(e => box.append(cartaoEvento(e, u)));
+}
+
+function cartaoEvento(e, u) {
+  const agora = Date.now();
+  const st = e.status === 'ENCERRADO' || !e.aberto && agora > new Date(e.fim).getTime() ? ['p-off', 'Encerrado']
+    : agora < new Date(e.inicio).getTime() ? ['p-info', 'Começa ' + dataHora(e.inicio)]
+    : agora > new Date(e.fim).getTime() ? ['p-warn', 'Encerrado · ainda recebe registros'] : ['p-ok', 'Em andamento'];
+  const val = e.meus.filter(r => r.status === 'VALIDADO'), minha = (e.ranking || []).find(x => x.eu);
+  const sec = el('section', { class: 'panel stack ev-card' });
+  sec.append(el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'flex-start' } },
+    el('div', { class: 'stack', style: { gap: '6px' } }, el('h2', { text: e.nome }),
+      el('span', { class: 'small muted', text: `${e.regiao} · de ${dataHora(e.inicio)} até ${dataHora(e.fim)}${e.prazo_horas ? ` · registros aceitos até ${e.prazo_horas}h depois do fim` : ''}` })),
+    el('span', { class: 'pill ' + st[0], text: st[1] })));
+  if (e.premiacao) sec.append(el('div', { class: 'ev-premio' }, el('b', { text: 'Premiação' }), el('span', { text: e.premiacao })));
+  sec.append(el('div', { class: 'ev-info' },
+    el('div', { class: 'stack', style: { gap: '8px' } }, el('h3', { text: 'Regras' }), ...textoRegras(e.descricao), el('p', { class: 'small muted', text: CRIT_TXT[e.criterio] })),
+    el('div', { class: 'kpis' }, kpi('Meus R.O.s', e.meus.length), kpi('Validados', val.length), kpi('Detidos validados', val.reduce((s, r) => s + r.detidos, 0)), kpi('Minha posição', minha ? minha.pos + 'º' : '—'))));
+  if (e.aberto) sec.append(formRegistro(e, u));
+  const tb = el('tbody');
+  e.meus.forEach(r => tb.append(el('tr', {},
+    el('td', { class: 'mono', text: r.numero_ro }), el('td', { text: dataHora(r.quando) }), el('td', { text: r.local }), el('td', { class: 'mono', text: String(r.detidos) }),
+    el('td', {}, linkFotos(r.link_fotos)),
+    el('td', {}, el('span', { class: 'pill ' + REG_ST[r.status][0], text: REG_ST[r.status][1] }), r.motivo ? el('div', { class: 'small muted', text: r.motivo }) : null),
+    el('td', {}, r.status === 'PENDENTE' ? el('button', { class: 'btn sm danger', type: 'button', text: 'Apagar', title: 'Apague se digitou algo errado e registre de novo.',
+      onclick: () => confirmar(sec, `Apagar o registro do R.O. ${r.numero_ro}? Use isso se digitou algo errado; depois registre de novo.`, 'Apagar', async () => { await db.evExcluirMeu(u.chave, r.id); toast('Registro apagado'); telaPublica('evento'); }) }) : null))));
+  if (!e.meus.length) tb.append(el('tr', {}, el('td', { colspan: '7', class: 'empty', text: 'Você ainda não registrou nenhum R.O. neste evento.' })));
+  sec.append(el('div', { class: 'stack', style: { gap: '10px' } }, el('h3', { text: 'Meus registros' }),
+    el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['R.O.', 'Ocorrência', 'Local', 'Detidos', 'Fotos', 'Situação', ''].map(h => el('th', { text: h })))), tb))));
+  if (e.ranking) sec.append(el('div', { class: 'stack', style: { gap: '10px' } }, el('h3', { text: 'Ranking' }),
+    el('p', { class: 'small muted', text: 'Só contam os R.O.s já validados pela Coordenação.' }), tabelaRanking(e.ranking, false)));
+  return sec;
+}
+
+function formRegistro(e, u) {
+  const ate = Math.min(Date.now(), new Date(e.fim).getTime());
+  const num = el('input', { type: 'text', class: 'mono', maxlength: '20', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Ex.: 48213' });
+  const quando = el('input', { type: 'datetime-local', value: localDe(new Date(ate).toISOString()), min: localDe(e.inicio), max: localDe(new Date(ate).toISOString()) });
+  const local = el('input', { type: 'text', maxlength: '80', placeholder: `Ex.: praia de ${e.regiao}` });
+  const det = el('input', { type: 'number', min: '1', max: '30', value: '1', inputmode: 'numeric' });
+  const link = el('input', { type: 'url', maxlength: '500', placeholder: 'https://discord.com/channels/…' });
+  const obs = el('textarea', { rows: '2', maxlength: '500' });
+  const err = el('div', { class: 'err' }), bt = el('button', { class: 'btn acc', type: 'submit', text: 'Registrar R.O.' });
+  const f = el('form', { class: 'ev-form stack', novalidate: true },
+    el('div', { class: 'stack', style: { gap: '4px' } }, el('h3', { text: 'Registrar R.O.' }),
+      el('p', { class: 'small muted', text: `Use o número que o tablet gerou. Vale só ocorrência em ${e.regiao}, durante o evento. O crédito é de quem abriu o R.O.` })),
+    el('div', { class: 'grid2' }, campo('Número do R.O.', num), campo('Data e hora da ocorrência', quando),
+      campo(`Local em ${e.regiao}`, local), campo('Detidos', det, 'Quantas pessoas foram presas neste R.O.')),
+    campo('Link do tópico com as fotos (opcional)', link, 'No Discord da polícia, clique com o botão direito no tópico do R.O. → Copiar link.'),
+    campo('Observação (opcional)', obs), err, el('div', {}, bt));
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault(); err.textContent = '';
+    const q = new Date(quando.value);
+    if (!num.value.trim()) return (err.textContent = 'Informe o número do R.O.');
+    if (isNaN(q)) return (err.textContent = 'Informe a data e a hora da ocorrência.');
+    if (local.value.trim().length < 2) return (err.textContent = 'Informe o local da ocorrência.');
+    const d = Number(det.value); if (!(d >= 1 && d <= 30)) return (err.textContent = 'Informe quantos detidos (de 1 a 30).');
+    if (link.value.trim() && !/^https:\/\//.test(link.value.trim())) return (err.textContent = 'O link das fotos precisa começar com https://');
+    bt.disabled = true;
+    try {
+      const r = await db.evRegistrar(u.chave, { evento_id: e.id, numero_ro: num.value, quando: q.toISOString(), local: local.value, detidos: d, link_fotos: link.value.trim(), observacao: obs.value });
+      toast(`R.O. ${r.numero_ro} registrado. Agora é aguardar a conferência.`); telaPublica('evento');
+    } catch (x) { err.textContent = msg(x); bt.disabled = false; }
+  });
+  return f;
+}
+
+/* -------------------------------------------------- eventos: gestão (equipe) */
+const podeEventos = () => temPermAlgum('eventos.validar') || temPermAlgum('eventos.gerir');
+const EVF = { st: 'PENDENTE', busca: '' };
+function baixarCSV(nome, cab, linhas) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = '﻿' + [cab, ...linhas].map(r => r.map(esc).join(';')).join('\r\n');
+  const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: nome });
+  document.body.append(a); a.click(); a.remove();
+}
+const nomeArquivo = (e) => e.nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+
+async function telaEventos(app, id) {
+  if (!podeEventos()) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'Seu perfil não inclui os eventos.' }))); return; }
+  const gere = temPermAlgum('eventos.gerir');
+  const evs = await db.eventos();
+  if (id) { const e = evs.find(x => x.id === id); if (!e) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Evento não encontrado' }), el('a', { href: '#/eventos', text: 'Voltar aos eventos' }))); return; } return telaEventoGestao(app, e, gere); }
+  const link = new URL('#/evento', location.href.split('#')[0]).href;
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Ferramentas' }), el('h1', { text: 'Eventos' })),
+    gere ? el('button', { class: 'btn acc', type: 'button', text: 'Novo evento', onclick: () => editarEvento(null) }) : null));
+  app.append(el('div', { class: 'panel stack', style: { marginBottom: '16px' } }, el('span', { class: 'eyebrow', text: 'Link para divulgar' }),
+    el('div', { class: 'linkbox' }, el('input', { type: 'text', readonly: true, value: link, onfocus: (e) => e.target.select(), 'aria-label': 'Link da página de eventos' }), el('button', { class: 'btn sm', type: 'button', text: 'Copiar', onclick: () => copiar(link) })),
+    el('p', { class: 'small muted', text: 'Os policiais entram com o cadastro do Gerador de R.O. (passaporte e senha), mesmo sem estar no Discord do BPE, e registram cada R.O. pelo número do tablet. A página inicial também mostra o evento em andamento.' })));
+  const regs = await Promise.all(evs.map(e => db.evRegistros(e.id).catch(() => [])));
+  const grade = el('div', { class: 'cards' });
+  evs.forEach((e, k) => {
+    const r = regs[k], pend = r.filter(x => x.status === 'PENDENTE').length;
+    grade.append(el('a', { class: 'card panel stack', href: '#/eventos/' + e.id, style: { textDecoration: 'none', color: 'inherit', gap: '10px' } },
+      el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('span', { class: 'pill ' + EV_ST[e.status][0], text: EV_ST[e.status][1] }), pend ? el('span', { class: 'pill p-warn', text: `${pend} para conferir` }) : null),
+      el('h2', { text: e.nome }), el('span', { class: 'small muted', text: `${e.regiao} · ${dataHora(e.inicio)} até ${dataHora(e.fim)}` }),
+      el('span', { class: 'small', text: `${r.length} registro(s) · ${r.filter(x => x.status === 'VALIDADO').length} validado(s) · ${new Set(r.map(x => x.passaporte)).size} participante(s)` })));
+  });
+  app.append(evs.length ? grade : el('div', { class: 'panel empty', text: gere ? 'Nenhum evento criado ainda. Clique em "Novo evento".' : 'Nenhum evento criado ainda.' }));
+}
+
+async function telaEventoGestao(app, e, gere) {
+  const regs = await db.evRegistros(e.id);
+  const acoes = el('div', { class: 'row' });
+  if (gere) {
+    acoes.append(el('button', { class: 'btn ghost', type: 'button', text: 'Editar', onclick: () => editarEvento(e) }));
+    const prox = { RASCUNHO: ['ATIVO', 'Ativar evento', 'Ativar o evento? Ele aparece na página inicial e os policiais já podem registrar R.O.s (a partir do início).'], ATIVO: ['ENCERRADO', 'Encerrar evento', 'Encerrar o evento? Ninguém mais consegue registrar; o ranking continua visível por 30 dias.'], ENCERRADO: ['ATIVO', 'Reabrir', 'Reabrir o evento? Os policiais voltam a poder registrar enquanto estiver no prazo.'] }[e.status];
+    acoes.append(el('button', { class: 'btn ' + (e.status === 'ATIVO' ? 'danger' : 'acc'), type: 'button', text: prox[1], onclick: (ev) => confirmar(ev.target.closest('.head'), prox[2], prox[1], async () => { await db.salvarEvento({ ...e, status: prox[0] }); toast('Evento atualizado'); rotear(); }) }));
+  }
+  acoes.append(el('button', { class: 'btn ghost', type: 'button', text: 'Exportar registros', title: 'Planilha (CSV) com todos os registros, para conferência', onclick: () => baixarCSV(`evento-${nomeArquivo(e)}-registros.csv`,
+    ['Nº do R.O.', 'Data da ocorrência', 'Local', 'Detidos', 'Passaporte', 'Patente', 'Nome', 'Link das fotos', 'Observação', 'Situação', 'Motivo', 'Conferido por', 'Conferido em', 'Registrado em'],
+    regs.map(r => [r.numero_ro, new Date(r.quando).toLocaleString('pt-BR'), r.local, r.detidos, r.passaporte, r.patente, r.nome, r.link_fotos, r.observacao, REG_ST[r.status][1], r.motivo, r.conferido_por ? nomeP(r.conferido_por) : '', r.conferido_em ? new Date(r.conferido_em).toLocaleString('pt-BR') : '', new Date(r.criado_em).toLocaleString('pt-BR')])) }),
+    el('button', { class: 'btn ghost', type: 'button', text: 'Exportar ranking', onclick: () => baixarCSV(`evento-${nomeArquivo(e)}-ranking.csv`, ['Posição', 'Patente', 'Nome', 'Passaporte', 'Detidos', 'R.O.s'], rankingDe(e, regs).map(x => [x.pos, x.patente, x.nome, x.passaporte, x.detidos, x.ros])) }));
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('a', { class: 'eyebrow', href: '#/eventos', style: { textDecoration: 'none' }, text: 'Eventos' }),
+    el('h1', { text: e.nome }), el('div', { class: 'row', style: { gap: '8px' } }, el('span', { class: 'pill ' + EV_ST[e.status][0], text: EV_ST[e.status][1] }),
+      el('span', { class: 'small muted', text: `${e.regiao} · ${dataHora(e.inicio)} até ${dataHora(e.fim)} · registros até ${e.prazo_horas}h depois · ranking ${e.ranking_publico ? 'visível para os policiais' : 'só para a equipe'}` }))), acoes));
+  const kpis = el('div', { class: 'kpis', style: { marginBottom: '16px' } }), rank = el('div'), lista = el('div', { class: 'stack', style: { gap: '12px' } });
+  app.append(kpis, el('div', { class: 'ev-gestao' }, el('section', { class: 'panel stack' }, el('h2', { text: 'Registros' }), lista), el('section', { class: 'panel stack' }, el('h2', { text: 'Ranking' }), el('p', { class: 'small muted', text: CRIT_TXT[e.criterio] }), rank)));
+  const desenhar = () => {
+    const n = (s) => regs.filter(r => r.status === s).length, val = regs.filter(r => r.status === 'VALIDADO');
+    kpis.replaceChildren(kpi('Registros', regs.length), kpi('Para conferir', n('PENDENTE')), kpi('Validados', n('VALIDADO')), kpi('Recusados', n('RECUSADO')), kpi('Detidos validados', val.reduce((s, r) => s + r.detidos, 0)), kpi('Participantes', new Set(regs.map(r => r.passaporte)).size));
+    rank.replaceChildren(tabelaRanking(rankingDe(e, regs), true));
+    const q = EVF.busca.trim().toLowerCase();
+    const vis = regs.filter(r => (EVF.st === 'TODOS' || r.status === EVF.st) && (!q || `${r.numero_ro} ${r.nome} ${r.patente} ${r.passaporte} ${r.local}`.toLowerCase().includes(q)));
+    const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Filtrar por situação' }, [['PENDENTE', 'Para conferir'], ['VALIDADO', 'Validados'], ['RECUSADO', 'Recusados'], ['TODOS', 'Todos']].map(([k, t]) =>
+      el('button', { type: 'button', 'aria-pressed': String(EVF.st === k), text: `${t} (${k === 'TODOS' ? regs.length : n(k)})`, onclick: () => { EVF.st = k; desenhar(); } })));
+    const busca = el('input', { type: 'search', placeholder: 'Buscar R.O., policial, passaporte ou local', value: EVF.busca, style: { maxWidth: '320px' }, oninput: (ev) => { EVF.busca = ev.target.value; clearTimeout(desenhar.t); desenhar.t = setTimeout(() => { desenhar(); const b = lista.querySelector('input[type=search]'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 250); } });
+    const tb = el('tbody');
+    vis.forEach(r => {
+      const muda = async (status, motivo) => { try { Object.assign(r, await db.conferirRegistro(r.id, status, motivo)); toast(status === 'VALIDADO' ? `R.O. ${r.numero_ro} validado` : status === 'RECUSADO' ? `R.O. ${r.numero_ro} recusado` : 'Voltou para conferência'); desenhar(); } catch (x) { toast(msg(x)); } };
+      const bts = el('div', { class: 'ev-acoes' },
+        r.status !== 'VALIDADO' ? el('button', { class: 'btn sm acc', type: 'button', text: 'Validar', onclick: () => muda('VALIDADO') }) : null,
+        r.status !== 'RECUSADO' ? el('button', { class: 'btn sm danger', type: 'button', text: 'Recusar', onclick: () => recusarRegistro(r, (m) => muda('RECUSADO', m)) }) : null,
+        r.status !== 'PENDENTE' ? el('button', { class: 'btn sm ghost', type: 'button', text: 'Desfazer', title: 'Volta para "Para conferir"', onclick: () => muda('PENDENTE') }) : null);
+      tb.append(el('tr', {},
+        el('td', { class: 'mono' }, el('strong', { text: r.numero_ro })),
+        el('td', {}, el('strong', { text: `${r.patente} ${r.nome}` }), el('div', { class: 'small muted mono', text: r.passaporte })),
+        el('td', {}, el('span', { text: dataHora(r.quando) }), el('div', { class: 'small muted', text: r.local })),
+        el('td', { class: 'mono', text: String(r.detidos) }), el('td', {}, linkFotos(r.link_fotos)),
+        el('td', {}, el('span', { class: 'pill ' + REG_ST[r.status][0], text: REG_ST[r.status][1] }), r.motivo ? el('div', { class: 'small muted', text: r.motivo }) : null, r.observacao ? el('div', { class: 'small', text: '“' + r.observacao + '”' }) : null),
+        el('td', {}, bts)));
+    });
+    if (!vis.length) tb.append(el('tr', {}, el('td', { colspan: '7', class: 'empty', text: EVF.st === 'PENDENTE' && !q ? 'Nada para conferir agora.' : 'Nenhum registro aqui.' })));
+    lista.replaceChildren(el('div', { class: 'row', style: { justifyContent: 'space-between' } }, seg, busca),
+      el('p', { class: 'small muted', text: 'Confira cada R.O. pelo número no tablet ou no tópico de fotos do Discord da polícia antes de validar.' }),
+      el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['R.O.', 'Policial', 'Ocorrência', 'Detidos', 'Fotos', 'Situação', ''].map(h => el('th', { text: h })))), tb)));
+  };
+  desenhar();
+}
+
+function recusarRegistro(r, fn) {
+  const mot = el('textarea', { rows: '3', maxlength: '300', placeholder: 'Ex.: ocorrência fora de Bahamas; número do R.O. não confere; fora do período.' });
+  const err = el('div', { class: 'err' });
+  abrirSheet(el('span', { class: 'eyebrow', text: 'Recusar registro' }), el('h2', { text: `R.O. ${r.numero_ro} · ${r.patente} ${r.nome}` }),
+    campo('Motivo (o policial vê)', mot), err,
+    el('div', { class: 'row' }, el('button', { class: 'btn danger', type: 'button', text: 'Recusar', onclick: async () => { if (mot.value.trim().length < 3) return (err.textContent = 'Escreva o motivo para o policial saber o que aconteceu.'); fecharSheet(); await fn(mot.value.trim()); } }),
+      el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+  setTimeout(() => mot.focus(), 60);
+}
+
+const REGRAS_PADRAO = 'Patrulhe em Bahamas e registre aqui cada R.O. com detidos.\n- Vale só ocorrência em Bahamas, dentro do período do evento.\n- O crédito é de quem abriu o R.O. no tablet.\n- Anexe as fotos no tópico do R.O. no Discord da polícia e cole o link aqui.\n- Cada registro é conferido pela Coordenação antes de contar no ranking.';
+function editarEvento(e) {
+  const ini0 = new Date(); ini0.setDate(ini0.getDate() + 1); ini0.setHours(18, 0, 0, 0);
+  const fim0 = new Date(ini0); fim0.setDate(fim0.getDate() + 7); fim0.setHours(23, 59, 0, 0);
+  const v = e || { nome: 'Operação Bahamas', regiao: 'Bahamas', inicio: ini0.toISOString(), fim: fim0.toISOString(), prazo_horas: 24, criterio: 'DETIDOS', ranking_publico: true, status: 'RASCUNHO', premiacao: '', descricao: REGRAS_PADRAO };
+  const nome = el('input', { type: 'text', maxlength: '80', value: v.nome }), regiao = el('input', { type: 'text', maxlength: '40', value: v.regiao });
+  const ini = el('input', { type: 'datetime-local', value: localDe(v.inicio) }), fim = el('input', { type: 'datetime-local', value: localDe(v.fim) });
+  const prazo = el('input', { type: 'number', min: '0', max: '168', value: String(v.prazo_horas) });
+  const crit = el('select', {}, opt('DETIDOS', 'Mais detidos (desempate: mais R.O.s)', v.criterio === 'DETIDOS'), opt('ROS', 'Mais R.O.s (desempate: mais detidos)', v.criterio === 'ROS'));
+  const st = el('select', {}, Object.entries(EV_ST).map(([k, [, t]]) => opt(k, t, v.status === k)));
+  const pub = el('input', { type: 'checkbox' }); pub.checked = !!v.ranking_publico;
+  const prem = el('textarea', { rows: '2', maxlength: '1000' }); prem.value = v.premiacao;
+  const regras = el('textarea', { rows: '7', maxlength: '4000' }); regras.value = v.descricao;
+  const err = el('div', { class: 'err' });
+  const salvar = async () => {
+    err.textContent = '';
+    const d = { ...(e || {}), nome: nome.value.trim(), regiao: regiao.value.trim(), inicio: new Date(ini.value).toISOString(), fim: new Date(fim.value).toISOString(), prazo_horas: Math.max(0, Math.min(168, Number(prazo.value) || 0)),
+      criterio: crit.value, status: st.value, ranking_publico: pub.checked, premiacao: prem.value.trim(), descricao: regras.value.trim() };
+    if (d.nome.length < 3) return (err.textContent = 'Dê um nome ao evento (pelo menos 3 letras).');
+    if (d.regiao.length < 2) return (err.textContent = 'Informe a região.');
+    if (!(new Date(d.fim) > new Date(d.inicio))) return (err.textContent = 'O fim precisa ser depois do início.');
+    try { const s = await db.salvarEvento(d); fecharSheet(); toast('Evento salvo'); if (location.hash === '#/eventos/' + s.id) rotear(); else location.hash = '#/eventos/' + s.id; } catch (x) { err.textContent = msg(x); }
+  };
+  const pe = el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Salvar', onclick: salvar }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet }));
+  if (e) pe.append(el('button', { class: 'btn danger', type: 'button', text: 'Excluir evento', style: { marginLeft: 'auto' }, onclick: () => confirmar(pe.parentNode, `Excluir "${e.nome}" e todos os registros dele? Isso não pode ser desfeito. Para só parar de receber registros, use "Encerrar evento".`, 'Sim, excluir', async () => { await db.excluirEvento(e.id); fecharSheet(); toast('Evento excluído'); location.hash = '#/eventos'; }) }));
+  abrirSheet(el('span', { class: 'eyebrow', text: e ? 'Editar evento' : 'Novo evento' }), el('h2', { text: e ? e.nome : 'Novo evento' }),
+    el('div', { class: 'grid2' }, campo('Nome', nome), campo('Região', regiao, 'Aparece no formulário: "Local em …".'),
+      campo('Início', ini), campo('Fim', fim),
+      campo('Prazo para registrar (horas depois do fim)', prazo, 'Dá tempo de registrar as últimas ocorrências.'), campo('Critério do ranking', crit),
+      campo('Situação', st, 'Rascunho não aparece para os policiais. Ativo recebe registros dentro do período.'),
+      el('label', { class: 'f', style: { alignContent: 'start' } }, 'Ranking', el('span', { class: 'row', style: { gap: '8px', fontWeight: '500' } }, pub, 'Mostrar o ranking para os policiais'))),
+    campo('Premiação', prem, 'Ex.: 1º lugar: R$ 100.000 · 2º: R$ 50.000 (dinheiro do jogo).'),
+    campo('Regras', regras, 'Linhas que começam com "- " viram uma lista.'), err, pe);
+  $('#sheet-in').classList.add('largo');
+}
 
 /* ====================================================== editor de cursos */
 async function telaEditor(app) {

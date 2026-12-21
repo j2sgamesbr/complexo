@@ -56,7 +56,8 @@ Rodar à mão no **Supabase → SQL Editor**, um arquivo de cada vez, nesta orde
 4. `04_editor_cursos.sql`: histórico de alterações, imagens (Storage), duplicar curso.
 5. `05_perfis_permissao.sql`: perfis de permissão e exclusão de pessoas. **Ele reescreve as regras de segurança do 01 ao 04.**
 6. `06_curso_motor_unit.sql`: só dados. Cria o curso **Pilotagem e Condução Operacional · Motor Unit** (sigla `MOTO`) com material, avaliação teórica e prática. Só insere o que ainda não existe, e não precisa rodar o 99 depois dele.
-7. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
+7. `07_eventos.sql`: eventos (tabelas `eventos` e `evento_registros`, funções `ev_*` para o policial, que usam a chave do cadastro do Gerador de R.O.) e as permissões `eventos.validar` e `eventos.gerir`. Redefine `catalogo_permissoes()`; o `05` foi atualizado com as mesmas chaves.
+8. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
 
 Regra: **se rodar de novo qualquer arquivo anterior, rode em seguida os arquivos posteriores até o 99.** Todos podem ser rodados de novo sem perder dados.
 
@@ -130,7 +131,20 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
      - quem não tem permissão não vê o botão e recebe o aviso;
      - a página real do aluno e o lançamento da prática na aula funcionam como antes.
 
+11. **Página inicial e Eventos** (20/12/2026). Ideia: evento de patrulha em Bahamas com premiação (dinheiro do jogo) para quem mais prende, validado pelo número do R.O., aberto também ao contingente do CPX, que não está no Discord do BPE.
+   - **Página inicial `#/`:** brasão à esquerda; boas-vindas e menu à direita (BPE, BPE Central, Cursos, Gerador de R.O., Eventos). Sem login, clicar em qualquer item, menos Cursos, abre o login do policial (o cadastro do gerador). BPE e BPE Central ainda estão "em construção". Cursos leva ao login da equipe em `#/entrar`, como antes. Na barra da equipe entrou "Página inicial".
+   - **Eventos:** área do policial em `#/evento`; gestão em `#/eventos` (Ferramentas). Banco no `07_eventos.sql`.
+   - Testado no modo demonstração: 33 verificações (página inicial, login, registro, duplicado, link inválido, apagar, validar, recusar com motivo, busca, criar evento, rascunho invisível, celular a 390 px), sem erro de JavaScript. Prévia do aluno, página do aluno e Gerador de R.O. continuam iguais.
+
 ## 4. Decisões que valem daqui para frente
+
+- **Eventos:**
+  - separados do Gerador de R.O.: o evento não pergunta nada dentro do gerador, para quem usa o gerador no CPX não bagunçar o controle;
+  - o policial se identifica pelo cadastro do gerador, mas registrar no evento não conta como uso do gerador;
+  - o crédito é de quem registra o R.O. (o mesmo número só entra uma vez por evento);
+  - só conta o que a equipe validou;
+  - o ranking mostrado aos policiais não tem passaporte de ninguém.
+- **BPE Central (fase 2):** procedimentos e manuais são para policiais, com o mesmo login simples do gerador. Estratégias táticas não entram na plataforma; ficam nos canais de cada unidade no Discord. Ideia para depois: o bot que edita as ações no Discord também atualizar a plataforma.
 
 - **Permissões:**
   - personalização **por área**;
@@ -170,6 +184,9 @@ As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos n
 - [x] Melhorar o ambiente do Gerador de R.O. (feito em 04/12/2026, item 8 da linha do tempo).
 - [ ] Revisar com a Motor Unit o conteúdo e os critérios práticos do curso MOTO (quantidade de rampas, pontos, o que elimina). A **Prévia do aluno** ajuda: dá para fazer a prova e marcar a prática sem gravar nada.
 - [ ] Testar a Prévia do aluno no site publicado com um instrutor real (no banco de verdade as regras de leitura são as do `05`).
+- [ ] Eventos: confirmar com a staff da cidade se a premiação em dinheiro do jogo é permitida.
+- [ ] Eventos: dar `eventos.validar` (ou `eventos.gerir`) a quem vai conferir os registros, em Perfis de permissão.
+- [ ] Fase 2: conteúdo das abas BPE e BPE Central.
 - [ ] Opcional: mostrar o link curto do gerador no campo "Link para divulgar" da tela do Gerador de R.O. no painel.
 - [ ] Opcional: criar conta no TinyURL ou no Bitly para ter links editáveis e contagem de cliques.
 
