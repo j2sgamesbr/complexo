@@ -197,7 +197,8 @@ As entregas chegavam como `plataforma-bpe.zip`, com os arquivos do site soltos n
 - [ ] Testar a Prévia do aluno no site publicado com um instrutor real (no banco de verdade as regras de leitura são as do `05`).
 - [ ] Eventos: confirmar com a staff da cidade se a premiação em dinheiro do jogo é permitida.
 - [ ] Eventos: dar `eventos.validar` (ou `eventos.gerir`) a quem vai conferir os registros, em Perfis de permissão.
-- [ ] BPE Central: rodar `08_acesso.sql`, `09_central.sql` (e o hash do token) e o `99`; configurar o segredo do Worker; publicar o bot e registrar o `/central plataforma`; rodar `/central plataforma` uma vez.
+- [x] BPE Central no ar (21/12/2026): SQL, hash, segredo, bot publicado, `/central plataforma` registrado e 1ª cópia feita (35 mensagens, 18 imagens).
+- [ ] BPE Central: manuais e viaturas ainda não têm mensagem do bot no Discord (abas vazias no site).
 - [ ] Apagar o cadastro de teste `TESTE-CLAUDE` e `TESTE-CL2` no painel do R.O.
 - [ ] Trocar aos poucos as imagens anexadas da Central por links do Imgur (ShareX).
 - [ ] Fase 2: conteúdo da aba BPE.
