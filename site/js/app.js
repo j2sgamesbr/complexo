@@ -6,7 +6,7 @@ import { renderConteudo, AJUDA_MATERIAL, calcPratica, situacaoAluno, SIT_PILL, S
 const CFG = window.BPE_CONFIG || {};
 const PATENTES = ['Recruta', 'Soldado', 'Cabo', '3º Sargento', '2º Sargento', '1º Sargento', 'Subtenente', 'Aspirante', '2º Tenente', '1º Tenente', 'Capitão', 'Major', 'Tenente-Coronel', 'Coronel'];
 const FUNCOES = { SUPERVISOR: 'Supervisor', INSTRUTOR: 'Instrutor', ESTAGIARIO: 'Estagiário' };
-// Catálogo de permissões: as mesmas chaves de public.catalogo_permissoes() no banco (05_perfis_permissao.sql)
+// Catálogo de permissões: as mesmas chaves de public.catalogo_permissoes() no banco (05, 07 e 11_pessoas.sql)
 const PERMISSOES = [
   ['Agenda e turmas', [
     ['agenda.ver', 'Ver a agenda', 'Vê a agenda e as turmas de todas as áreas.'],
@@ -25,15 +25,25 @@ const PERMISSOES = [
   ['Gestão', [
     ['relatorios.area', 'Relatórios de toda a área', 'Sem esta permissão, vê só os relatórios das próprias turmas.'],
     ['equipe.gerir', 'Montar a equipe da área', 'Inclui pessoas na área e escolhe o perfil delas, só com permissões que ele próprio tem.'],
-    ['equipe.aprovar', 'Aprovar e bloquear acessos', 'Aprova, recusa, bloqueia e reativa quem pediu acesso à plataforma.'],
+    ['equipe.aprovar', 'Aprovar contas antigas da equipe', 'Aprova, recusa, bloqueia e reativa contas antigas da equipe (usuário e senha).'],
+  ]],
+  ['Pessoas e BPE Central', [
+    ['pessoas.ver', 'Ver as pessoas da plataforma', 'Vê a lista de todos os cadastros, com cargo e último acesso.'],
+    ['pessoas.gerir', 'Bloquear e redefinir senhas', 'Bloqueia, desbloqueia e redefine a senha de policiais (nunca de um coordenador).'],
+    ['central.gerir', 'Escolher o que aparece na BPE Central', 'Oculta ou mostra seções, tópicos e mensagens da Central para os policiais.'],
+  ]],
+  ['Gerador de R.O.', [
     ['ro.ver', 'Ver o controle do Gerador de R.O.', 'Vê quem usa o gerador e quantos relatórios cada um copiou.'],
-    ['ro.gerir', 'Gerenciar o Gerador de R.O.', 'Bloqueia, redefine senha e exclui cadastros do gerador.'],
+    ['ro.gerir', 'Redefinir senhas pelo gerador', 'Redefine a senha de policiais (em Pessoas).'],
   ]],
   ['Eventos', [
     ['eventos.validar', 'Validar registros dos eventos', 'Vê os R.O.s registrados nos eventos, valida ou recusa, e exporta a planilha.'],
     ['eventos.gerir', 'Gerenciar eventos', 'Cria, edita, ativa, encerra e exclui eventos; também valida os registros.'],
   ]],
 ];
+// o que um cargo da plataforma pode ter (catalogo_plataforma() no 11_pessoas.sql); o resto é da equipe de instrução, por área
+const PERM_PLAT = ['pessoas.ver', 'pessoas.gerir', 'central.gerir', 'eventos.validar', 'eventos.gerir', 'ro.ver', 'ro.gerir'];
+const PERM_SO_PLAT = ['pessoas.ver', 'pessoas.gerir', 'central.gerir']; // não entram nos perfis de área
 const PERM_ROT = Object.fromEntries(PERMISSOES.flatMap(([, l]) => l.map(([k, r]) => [k, r])));
 const STATUS_T = { AGENDADA: ['p-info', 'Agendada'], EM_ANDAMENTO: ['p-ok', 'Em andamento'], CONCLUIDA: ['p-off', 'Concluída'], CANCELADA: ['p-bad', 'Cancelada'] };
 const $ = (s, r = document) => r.querySelector(s);
@@ -82,8 +92,16 @@ const tplDe = (id) => S.permPerfis.find(t => t.id === id);
 const membroDe = (pid, a) => S.membros.find(m => m.perfil_id === pid && m.area_id === a);
 const permsMembro = (m) => { if (!m) return []; const t = tplDe(m.perfil_permissao_id); const set = new Set([...(t ? t.permissoes : []), ...(m.extras || [])]); (m.removidas || []).forEach(x => set.delete(x)); return [...set]; };
 const permsDe = (pid, a) => { const p = perfil(pid); return p && p.status === 'ATIVO' ? permsMembro(membroDe(pid, a)) : []; };
-const temPerm = (perm, a) => coord() || (!!a && permsMembro(membroDe(S.eu.id, a)).includes(perm));
-const temPermAlgum = (perm) => coord() || S.membros.some(m => m.perfil_id === S.eu.id && permsMembro(m).includes(perm));
+// cargo da plataforma (perfis.cargo_id): vale em tudo, como no banco (perms_cargo)
+const permsCargo = (p = S.eu) => { const t = p && p.status === 'ATIVO' && p.cargo_id ? tplDe(p.cargo_id) : null; return t ? t.permissoes : []; };
+const temPerm = (perm, a) => coord() || permsCargo().includes(perm) || (!!a && permsMembro(membroDe(S.eu.id, a)).includes(perm));
+const temPermAlgum = (perm) => !!S.eu && (coord() || permsCargo().includes(perm) || S.membros.some(m => m.perfil_id === S.eu.id && permsMembro(m).includes(perm)));
+// da equipe = ativo e com algum cargo; sem cargo é policial (BPE Central, Gerador de R.O. e Eventos)
+const ehEquipe = () => !!(S.eu && S.eu.status === 'ATIVO' && (S.eu.coordenador || S.eu.cargo_id || S.membros.some(m => m.perfil_id === S.eu.id)));
+const temCursos = () => coord() || S.membros.some(m => m.perfil_id === S.eu.id);
+const vePessoas = () => coord() || permsCargo().some(k => k === 'pessoas.ver' || k === 'pessoas.gerir'); // só Coordenação e cargos da plataforma com 'pessoas'
+const veEquipe = () => temPermAlgum('equipe.gerir') || temPermAlgum('equipe.aprovar');
+const nomeCargo = (p) => (p.coordenador ? 'Coordenação Geral' : p.cargo_id ? ((tplDe(p.cargo_id) || {}).nome || 'Cargo') : 'Policial');
 const areasCom = (perm) => S.areas.filter(a => temPerm(perm, a.id));
 const programa = (a) => temPerm('turmas.programar', a) || temPerm('turmas.gerir_area', a);
 const personalizado = (m) => !!m && ((m.extras || []).length > 0 || (m.removidas || []).length > 0);
@@ -93,7 +111,7 @@ const curso = (id) => S.cursos.find(c => c.id === id) || { nome: 'Curso removido
 const area = (id) => S.areas.find(a => a.id === id) || { nome: '—' };
 const areaDaTurma = (t) => curso(t.curso_id).area_id;
 const nomeTpl = (m) => `${(tplDe(m.perfil_permissao_id) || {}).nome || 'Sem perfil'}${personalizado(m) ? ' (personalizado)' : ''}`;
-const papelTexto = () => coord() ? 'Coordenação Geral' : (() => { const fs = S.membros.filter(m => m.perfil_id === S.eu.id); return fs.length ? fs.map(m => `${nomeTpl(m)} · ${area(m.area_id).nome}`).join(' | ') : 'Sem área definida'; })();
+const papelTexto = () => coord() ? 'Coordenação Geral' : [S.eu.cargo_id ? nomeCargo(S.eu) : null, ...S.membros.filter(m => m.perfil_id === S.eu.id).map(m => `${nomeTpl(m)} · ${area(m.area_id).nome}`)].filter(Boolean).join(' | ') || 'Policial';
 const linkInscricao = (t) => new URL('inscricao.html?t=' + t.token, location.href.split('#')[0]).href;
 const linkAluno = (t, i) => new URL('inscricao.html?t=' + t.token + '&a=' + i.chave, location.href.split('#')[0]).href;
 const conduzo = (t) => temPerm('turmas.gerir_area', areaDaTurma(t)) || ((t.instrutor_id === S.eu.id || (!!t.auxiliar_id && t.auxiliar_id === S.eu.id)) && temPerm('aula.conduzir', areaDaTurma(t)));
@@ -108,6 +126,7 @@ async function carregarTudo() {
 let limpar = null; // desfaz assinaturas da tela anterior
 const SVG = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICO = {
+  get pessoas() { return this.equipe; },
   agenda: SVG('<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3M13.5 13.5h3M7.5 17h3"/>'),
   cursos: SVG('<path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z"/><path d="M7 9.8V15c0 1.4 2.2 3 5 3s5-1.6 5-3V9.8M21 7.5V13"/>'),
   anuncios: SVG('<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.8 6a8.5 8.5 0 0 1 0 12"/>'),
@@ -153,26 +172,31 @@ const assinatura = () => el('div', { class: 'assinatura' }, 'Desenvolvido por ',
 const iniciais = (n) => String(n || '?').trim().split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 
 function montarBarra(publica) {
-  const logado = !publica && !!(S.eu && S.eu.status === 'ATIVO');
+  const logado = !publica && ehEquipe();
   $('#side').hidden = $('#topo').hidden = !logado;
   $('#shell').classList.toggle('sem-menu', !logado);
   if (!logado) return;
-  const pend = temPermAlgum('equipe.aprovar') ? S.perfis.filter(p => p.status === 'PENDENTE').length : 0;
+  const pend = temPermAlgum('equipe.aprovar') || temPermAlgum('pessoas.gerir') ? S.perfis.filter(p => p.status === 'PENDENTE').length : 0;
   const veRO = temPermAlgum('ro.ver') || temPermAlgum('ro.gerir');
   const menu = $('#menu'); menu.textContent = '';
   const item = (r, t, n) => el('a', { href: '#/' + r, 'data-r': r, onclick: () => abrirMenu(false) }, el('span', { html: ICO[r], style: { display: 'contents' } }), t, n ? el('span', { class: 'dot', text: String(n), title: `${n} aguardando aprovação` }) : null);
-  menu.append(item('inicio', 'Página inicial'), el('span', { class: 'grupo', text: 'Operação' }), item('agenda', 'Agenda de cursos'), item('cursos', 'Cursos'), item('anuncios', 'Anúncios do Discord'),
-    el('span', { class: 'grupo', text: 'Análise' }), item('relatorios', 'Relatórios'));
-  menu.append(el('span', { class: 'grupo', text: 'Ferramentas' }), veRO ? item('ro', 'Gerador de R.O.') : el('a', { href: 'ro.html', target: DEMO ? null : '_blank' }, el('span', { html: ICO.ro, style: { display: 'contents' } }), 'Gerador de R.O.'));
-  const gest = [areasCom('cursos.editar').length && item('editor', 'Editor de cursos'),
-    (temPermAlgum('equipe.gerir') || temPermAlgum('equipe.aprovar')) && item('equipe', 'Equipe', pend),
-    coord() && item('permissoes', 'Perfis de permissão'),
-    areasCom('anuncios.gerir').length && item('config', 'Configurações')].filter(Boolean);
-  if (gest.length) menu.append(el('span', { class: 'grupo', text: 'Gestão' }), ...gest);
+  const link = (href, ico, t, extra = {}) => el('a', { href, onclick: () => abrirMenu(false), ...extra }, el('span', { html: ICO[ico], style: { display: 'contents' } }), t);
+  menu.append(item('inicio', 'Página inicial'));
+  // plataforma: pessoas e cargos, BPE Central, eventos, Gerador de R.O.
+  const plat = [vePessoas() && item('pessoas', 'Pessoas', coord() ? pend : 0),
+    coord() && item('permissoes', 'Cargos e perfis'),
+    temPermAlgum('central.gerir') && link('#/central', 'central', 'BPE Central'),
+    podeEventos() && link('#/evento/gerir', 'eventos', 'Eventos'),
+    veRO ? item('ro', 'Gerador de R.O.') : link('ro.html', 'ro', 'Gerador de R.O.', { target: DEMO ? null : '_blank' })].filter(Boolean);
+  menu.append(el('span', { class: 'grupo', text: 'Plataforma' }), ...plat);
+  if (temCursos()) {
+    menu.append(el('span', { class: 'grupo', text: 'Cursos' }), item('agenda', 'Agenda de cursos'), item('cursos', 'Cursos'), item('anuncios', 'Anúncios do Discord'), item('relatorios', 'Relatórios'),
+      ...[areasCom('cursos.editar').length && item('editor', 'Editor de cursos'), veEquipe() && item('equipe', 'Equipe', coord() ? 0 : pend), areasCom('anuncios.gerir').length && item('config', 'Configurações')].filter(Boolean));
+  }
   const pe = $('#side-pe'); pe.textContent = '';
   pe.append(el('a', { class: 'eu', href: '#/perfil', onclick: () => abrirMenu(false) }, el('span', { class: 'av', text: iniciais(S.eu.nome) }), el('span', { style: { minWidth: '0' } }, el('b', { text: `${S.eu.patente} ${S.eu.nome}`.trim() }), el('span', { text: papelTexto() }))),
     seletorTema(),
-    el('button', { class: 'sair', type: 'button', html: ICO.sair + '<span>Sair</span>', onclick: async () => { await db.sair(); location.hash = ''; iniciar(); } }),
+    el('button', { class: 'sair', type: 'button', html: ICO.sair + '<span>Sair</span>', onclick: async () => { await sairTudo(); location.hash = '#/'; } }),
     assinatura());
   desenharTema();
 }
@@ -209,38 +233,61 @@ async function iniciar() {
   const id = await db.sessao().catch(() => null);
   S.eu = id ? await db.meuPerfil().catch(() => null) : null;
   S.carregado = false;
+  // com conta (policial ou equipe): carrega cargos e permissões, que as áreas do policial também usam (Central, Eventos)
+  if (S.eu && S.eu.status === 'ATIVO') { await carregarTudo().catch(() => {}); S.carregado = true; }
   hashAntigo();
   await montarDemo();
   let r = rotaDe();
-  if (r === 'entrar' && S.eu && S.eu.status === 'ATIVO') { // já logado: segue para onde ia (ex.: gerenciar eventos) ou para a agenda
-    const v = new URLSearchParams(location.hash.split('?')[1] || '').get('volta');
-    history.replaceState(null, '', v && /^[a-z0-9/-]+$/i.test(v) ? '#/' + v : '#/agenda'); r = rotaDe();
+  const qv = new URLSearchParams(location.hash.split('?')[1] || '');
+  if (r === 'entrar') {
+    const v = qv.get('volta'), destino = v && /^[a-z0-9/-]+$/i.test(v) ? v : 'painel';
+    if (ehEquipe()) { history.replaceState(null, '', '#/' + destino); r = rotaDe(); } // já logado: segue para onde ia
+    else if (qv.get('antiga') !== '1') { history.replaceState(null, '', '#/?volta=' + encodeURIComponent(destino)); r = ''; } // o acesso é um só, na página inicial
+    else { montarBarra(); return telaLogin(); }
   }
   if (PUBLICAS.has(r)) { montarBarra(true); return telaPublica(r); } // página inicial e área do policial: sem a barra da equipe
-  if (!S.eu) { montarBarra(); return telaLogin(); }
+  if (!S.eu) { montarBarra(); return precisaEntrar(); }
   if (S.eu.status !== 'ATIVO') { montarBarra(); return telaPendente(); }
-  await carregarTudo(); S.carregado = true;
+  if (!ehEquipe()) { montarBarra(); return telaSemCargo(); }
   db.marcarAcesso().catch(() => {});
   montarBarra();
   rotear();
+}
+// área da equipe sem a conta aberta neste aparelho: entra de novo na página inicial (passaporte e senha) e volta para cá
+function precisaEntrar() {
+  const destino = location.hash.slice(2).split('?')[0] || 'painel';
+  sairPolicial(); // o acesso do policial sem a conta da equipe pediria a senha de novo de qualquer jeito
+  location.replace('#/?volta=' + encodeURIComponent(destino));
+}
+async function sairTudo() { sairPolicial(); await db.sair().catch(() => {}); S.eu = null; S.carregado = false; S.membros = []; }
+// primeira tela da equipe, conforme o cargo
+function inicioEquipe() {
+  if (temCursos()) return 'agenda';
+  if (vePessoas()) return 'pessoas';
+  if (veEquipe()) return 'equipe';
+  if (podeEventos()) return 'evento/gerir';
+  if (temPermAlgum('central.gerir')) return 'central';
+  if (temPermAlgum('ro.ver') || temPermAlgum('ro.gerir')) return 'ro';
+  return 'perfil';
 }
 const hashAntigo = () => { const m = location.hash.match(/^#\/eventos(\/[^?]*)?/); if (m) history.replaceState(null, '', '#/evento/gerir' + (m[1] || '')); };
 window.addEventListener('hashchange', () => {
   hashAntigo();
   const r = rotaDe();
-  if (!PUBLICAS.has(r) && S.carregado && S.eu && S.eu.status === 'ATIVO') { if ($('#side').hidden) montarBarra(); rotear(); }
+  if (!PUBLICAS.has(r) && r !== 'entrar' && S.carregado && ehEquipe()) { if ($('#side').hidden) montarBarra(); rotear(); }
   else iniciar();
 });
 
 function rotear() {
   fecharSheet();
+  if (/^#\/painel(\?|$)/.test(location.hash)) { history.replaceState(null, '', '#/' + inicioEquipe()); if (PUBLICAS.has(rotaDe())) { montarBarra(true); return telaPublica(rotaDe()); } }
   const [caminho, qs] = (location.hash.slice(2) || 'agenda').split('?');
   const q = new URLSearchParams(qs || '');
   const [rota, id] = caminho.split('/');
   const navCurso = S.areas.some(a => temPerm('cursos.editar', a.id)) ? 'editor' : 'cursos';
   marcarNav({ curso: navCurso, previa: navCurso, turma: 'agenda', programar: 'agenda' }[rota] || rota);
   const app = $('#app');
-  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, previa: telaPrevia, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
+  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, previa: telaPrevia, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, pessoas: telaPessoas, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
   // monta a tela fora da página e só troca se ainda for a navegação mais recente
   const seq = ++rotaSeq, box = el('div');
   Promise.resolve().then(() => (telas[rota] || telaAgenda)(box, id, q))
@@ -250,61 +297,57 @@ function rotear() {
       if (limpar) limpar();
       limpar = box._limpar || null;
       app.classList.remove('cheio', 'entra'); void app.offsetWidth; app.classList.add('entra');
+      if (S.eu && !S.eu.ro_id) box.prepend(avisoUnir());
       app.replaceChildren(...box.childNodes); window.scrollTo(0, 0);
       if (typeof depois === 'function') depois();
     });
 }
 let rotaSeq = 0;
 
+// conta antiga da equipe (usuário e senha) ainda sem o cadastro da Plataforma: une aqui, com passaporte e senha
+function avisoUnir() {
+  const pass = el('input', { type: 'text', inputmode: 'numeric', maxlength: '12', autocomplete: 'username', value: S.eu.passaporte || '', style: { maxWidth: '160px' }, 'aria-label': 'Passaporte' });
+  const sen = el('input', { type: 'password', maxlength: '72', autocomplete: 'current-password', style: { maxWidth: '200px' }, 'aria-label': 'Senha da Plataforma' });
+  const err = el('div', { class: 'err' }), bt = el('button', { class: 'btn acc sm', type: 'submit', text: 'Unir minha conta' });
+  const f = el('form', { class: 'note n-warn', novalidate: true, style: { marginBottom: '16px', display: 'grid', gap: '8px' } },
+    el('b', { text: 'Una a sua conta antiga ao cadastro da Plataforma BPE' }),
+    el('span', { text: 'Informe o passaporte e a senha que você usa na página inicial (BPE Central, Gerador de R.O.). Depois disso você entra só com eles, e o usuário e a senha antigos deixam de valer. Ainda não tem cadastro? Crie na página inicial e volte aqui.' }),
+    el('div', { class: 'row', style: { gap: '8px', alignItems: 'flex-end' } }, campo('Passaporte', pass), campo('Senha da Plataforma', sen), bt), err);
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault(); err.textContent = '';
+    if (!pass.value.trim() || !sen.value) return (err.textContent = 'Informe o passaporte e a senha da Plataforma.');
+    bt.disabled = true;
+    try { const r = await db.unirMinhaConta({ passaporte: pass.value.trim(), senha: sen.value }); gravarPolicial(r); toast('Conta unida. Daqui em diante, entre com o passaporte e a senha.'); iniciar(); }
+    catch (e) { err.textContent = msg(e); bt.disabled = false; }
+  });
+  return f;
+}
+
+// Login ANTIGO da equipe (usuário e senha). O acesso agora é um só, na página inicial (passaporte e senha);
+// este fica só para quem ainda não uniu a conta antiga ao cadastro de policial (#/entrar?antiga=1).
 function telaLogin() {
   const app = $('#app'); app.textContent = ''; app.classList.remove('entra');
-  const err = el('div', { class: 'err' }), err2 = el('div', { class: 'err' });
+  const err = el('div', { class: 'err' });
   const fLogin = el('form', { class: 'stack', novalidate: true },
     campo('Usuário ou e-mail', el('input', { id: 'l-user', type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', placeholder: 'Ex.: marreta' })),
-    campo('Senha', el('input', { id: 'l-senha', type: 'password', autocomplete: 'current-password' })), err,
+    campo('Senha antiga da equipe', el('input', { id: 'l-senha', type: 'password', autocomplete: 'current-password' })), err,
     el('button', { class: 'btn', type: 'submit', text: 'Entrar' }));
   fLogin.addEventListener('submit', async (ev) => {
     ev.preventDefault(); err.textContent = '';
-    try { await db.entrar($('#l-user').value, $('#l-senha').value); iniciar(); } catch (e) { err.textContent = msg(e); }
+    try { await db.entrar($('#l-user').value, $('#l-senha').value); history.replaceState(null, '', '#/painel'); iniciar(); } catch (e) { err.textContent = msg(e); }
   });
-  const pat = el('select', { id: 's-pat' }, opt('', 'Selecione'), PATENTES.map(p => opt(p, p)));
-  const fSol = el('form', { class: 'stack', novalidate: true, hidden: true },
-    el('div', { class: 'grid2' },
-      campo('Usuário (para entrar)', el('input', { id: 's-user', type: 'text', maxlength: '30', autocapitalize: 'none', spellcheck: 'false', placeholder: 'Ex.: bloom' })),
-      campo('Senha', el('input', { id: 's-senha', type: 'password', autocomplete: 'new-password' }), 'Mínimo 6 caracteres.'),
-      campo('Nome no jogo', el('input', { id: 's-nome', type: 'text', maxlength: '60' })),
-      campo('Patente', pat),
-      campo('Passaporte', el('input', { id: 's-pass', type: 'text', maxlength: '12', inputmode: 'numeric' })),
-      campo('ID do Discord', el('input', { id: 's-dc', type: 'text', maxlength: '20', inputmode: 'numeric' }), AJUDA_DISCORD)),
-    campo('E-mail (opcional)', el('input', { id: 's-email', type: 'email', autocomplete: 'email' }), 'Só se quiser poder recuperar a senha por e-mail.'),
-    err2, el('button', { class: 'btn acc', type: 'submit', text: 'Enviar pedido de acesso' }));
-  fSol.addEventListener('submit', async (ev) => {
-    ev.preventDefault(); err2.textContent = '';
-    const d = { usuario: $('#s-user').value.trim().toLowerCase(), senha: $('#s-senha').value, nome: $('#s-nome').value.trim(), patente: pat.value, passaporte: $('#s-pass').value.trim(), discord_id: $('#s-dc').value.replace(/\D/g, ''), email: $('#s-email').value.trim() };
-    if (!/^[a-z0-9._-]{3,30}$/.test(d.usuario)) return (err2.textContent = 'Usuário: de 3 a 30 letras minúsculas, números, ponto, hífen ou _ (sem espaço).');
-    if (d.senha.length < 6) return (err2.textContent = 'A senha precisa ter pelo menos 6 caracteres.');
-    if (!d.nome || !d.patente || !d.passaporte) return (err2.textContent = 'Preencha nome, patente e passaporte.');
-    if (d.discord_id && !/^[0-9]{17,20}$/.test(d.discord_id)) return (err2.textContent = 'O ID do Discord tem de 17 a 20 números.');
-    try {
-      if (!(await db.usuarioDisponivel(d.usuario))) return (err2.textContent = 'Este usuário já existe. Escolha outro.');
-      const r = await db.solicitarAcesso(d);
-      if (r.comSessao) iniciar();
-      else { fSol.hidden = true; fLogin.hidden = false; err.textContent = ''; toast('Pedido enviado. Entre depois que a coordenação aprovar.'); }
-    } catch (e) { err2.textContent = msg(e); }
-  });
-  const alterna = el('button', { class: 'btn ghost sm', type: 'button', text: 'Solicitar acesso à plataforma', onclick: () => { fSol.hidden = !fSol.hidden; fLogin.hidden = !fSol.hidden; alterna.textContent = fSol.hidden ? 'Solicitar acesso à plataforma' : 'Já tenho acesso: entrar'; } });
   app.classList.add('cheio');
   app.append(el('div', { class: 'porta' },
     el('div', { class: 'porta-arte' }, el('div', { class: 'estrelas' }), el('div', {},
       el('img', { src: 'img/brasao-512.webp', alt: 'Brasão do Batalhão de Polícia Estadual', width: '300', height: '300' }),
       el('h1', { text: CFG.NOME || 'Plataforma BPE' }),
-      el('p', { text: 'Agenda de cursos, turmas, inscrições e avisos no Discord num só lugar, para toda a equipe de instrução.' })), assinatura()),
+      el('p', { text: 'Uma conta só para tudo: passaporte e senha, na página inicial.' })), assinatura()),
     el('div', { class: 'porta-form' }, el('div', { class: 'stack' },
       el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('a', { class: 'lnk', href: '#/', text: '‹ Página inicial' }), seletorTema()),
-      el('div', { class: 'stack', style: { gap: '8px' } }, el('span', { class: 'eyebrow', text: 'Acesso da equipe' }), el('h1', { text: 'Entrar na plataforma' }),
-        el('p', { class: 'muted', text: 'Coordenação, supervisão, instrutores e estagiários. Quem vai fazer um curso não precisa de conta: usa o link de inscrição do anúncio.' })),
+      el('div', { class: 'stack', style: { gap: '8px' } }, el('span', { class: 'eyebrow', text: 'Conta antiga da equipe' }), el('h1', { text: 'Entrar com usuário e senha' }),
+        el('p', { class: 'muted', text: 'Só para quem ainda não uniu a conta antiga da equipe ao cadastro da Plataforma. Depois de entrar, o painel pede o seu passaporte e a senha da Plataforma uma vez; a partir daí, você entra só pela página inicial.' })),
       DEMO ? el('div', { class: 'note n-info' }, el('b', { text: 'Demonstração' }), el('span', { text: 'Escolha um perfil na faixa de cima para ver a plataforma como cada função.' })) : null,
-      el('div', { class: 'panel stack' }, fLogin, fSol), el('div', {}, alterna)))));
+      el('div', { class: 'panel stack' }, fLogin)))));
   desenharTema();
 }
 
@@ -313,9 +356,19 @@ function telaPendente() {
   const bloq = S.eu.status === 'BLOQUEADO';
   app.append(el('section', { class: 'narrow' }, el('div', { class: 'panel stack' },
     el('span', { class: 'eyebrow', text: bloq ? 'Acesso bloqueado' : 'Aguardando aprovação' }),
-    el('h1', { text: bloq ? 'Seu acesso está bloqueado' : 'Pedido recebido' }),
-    el('p', { class: 'muted', text: bloq ? 'Fale com a Coordenação Geral para ser liberado novamente.' : 'A Coordenação Geral ou um supervisor precisa aprovar seu acesso e definir sua área. Depois disso, entre de novo.' }),
-    el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: 'Verificar de novo', onclick: iniciar }), el('button', { class: 'btn ghost', type: 'button', text: 'Sair', onclick: async () => { await db.sair(); iniciar(); } })))));
+    el('h1', { text: bloq ? 'Seu acesso à equipe está bloqueado' : 'Pedido recebido' }),
+    el('p', { class: 'muted', text: bloq ? 'Fale com a Coordenação Geral para ser liberado novamente.' : 'A Coordenação Geral precisa aprovar este acesso. Enquanto isso, entre pela página inicial com o seu passaporte e senha da Plataforma.' }),
+    el('div', { class: 'row' }, el('a', { class: 'btn ghost', href: '#/', text: 'Página inicial' }), el('button', { class: 'btn ghost', type: 'button', text: 'Sair', onclick: async () => { await sairTudo(); location.hash = '#/'; } })))));
+}
+
+// conta de policial sem cargo tentando abrir o painel
+function telaSemCargo() {
+  const app = $('#app'); app.textContent = ''; app.classList.remove('cheio');
+  app.append(el('section', { class: 'narrow' }, el('div', { class: 'panel stack' },
+    el('span', { class: 'eyebrow', text: 'Painel da equipe' }),
+    el('h1', { text: 'Você ainda não tem cargo na equipe' }),
+    el('p', { class: 'muted', text: `Com o seu cadastro (${S.eu.patente} ${S.eu.nome}) você já usa a BPE Central, o Gerador de R.O. e os Eventos. O painel da equipe aparece quando a Coordenação Geral der um cargo a você, em Pessoas.` }),
+    el('div', { class: 'row' }, el('a', { class: 'btn acc', href: '#/', text: 'Página inicial' })))));
 }
 
 /* ============================================================== agenda */
@@ -1433,7 +1486,7 @@ async function telaRO(app) {
     el('a', { class: 'btn acc', href: link, target: DEMO ? null : '_blank', text: 'Abrir o gerador' })));
   app.append(el('div', { class: 'panel stack', style: { marginBottom: '16px' } }, el('span', { class: 'eyebrow', text: 'Link para divulgar' }),
     el('div', { class: 'linkbox' }, el('input', { type: 'text', readonly: true, value: link, onfocus: (e) => e.target.select(), 'aria-label': 'Link do gerador' }), el('button', { class: 'btn sm', type: 'button', text: 'Copiar', onclick: () => copiar(link) })),
-    el('p', { class: 'small muted', text: 'Quem abrir faz um cadastro (patente, nome, passaporte e senha pessoal) na primeira vez e depois entra com passaporte e senha, em qualquer aparelho. Cada abertura e cada relatório copiado ficam registrados aqui. Se alguém esquecer a senha, use "Redefinir senha" na lista abaixo.' })));
+    el('p', { class: 'small muted', text: 'Quem abrir entra com o passaporte e a senha da Plataforma BPE (ou cria o cadastro na primeira vez), em qualquer aparelho. Cada abertura e cada relatório copiado ficam registrados aqui. Se alguém esquecer a senha, use "Redefinir senha" na ficha da pessoa, em Pessoas.' })));
   app.append(el('div', { class: 'kpis', style: { marginBottom: '16px' } }, kpi('Cadastrados', us.length), kpi('Usaram nos últimos 30 dias', ativos30), kpi('Relatórios copiados (30 dias)', copias30), kpi('Bloqueados', us.filter(u => u.status === 'BLOQUEADO').length)));
   const porDia = {}; usos.filter(u => u.tipo !== 'ACESSO').forEach(u => { const k = u.quando.slice(0, 10); porDia[k] = (porDia[k] || 0) + 1; });
   const dias = Array.from({ length: 30 }, (_, k) => isoDia(new Date(Date.now() - (29 - k) * 86400000))), mx = Math.max(1, ...dias.map(d => porDia[d] || 0));
@@ -1443,14 +1496,11 @@ async function telaRO(app) {
   const tb = el('tbody');
   us.forEach(u => tb.append(el('tr', {}, el('td', {}, el('strong', { text: `${u.patente} ${u.nome}` })), el('td', { class: 'mono', text: u.passaporte }), el('td', { text: new Date(u.criado_em).toLocaleDateString('pt-BR') }),
     el('td', { text: u.ultimo_acesso ? new Date(u.ultimo_acesso).toLocaleString('pt-BR') : '—' }), el('td', { class: 'mono', text: String(u.acessos) }), el('td', { class: 'mono', text: String(u.copias) }),
-    el('td', {}, el('span', { class: 'pill ' + (u.status === 'ATIVO' ? 'p-ok' : 'p-bad'), text: u.status === 'ATIVO' ? 'Ativo' : 'Bloqueado' })),
-    el('td', {}, temPermAlgum('ro.gerir') ? el('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
-      u.status === 'ATIVO' ? (u.reentrada_liberada ? el('span', { class: 'pill p-ok', title: 'No próximo acesso, ele entra com o passaporte e cria uma senha nova.', text: 'Aguardando nova senha' })
-        : el('button', { class: 'btn sm ghost', type: 'button', text: 'Redefinir senha', title: 'Use quando o policial esquecer a senha. No próximo acesso, ele cria uma senha nova, e os outros aparelhos dele são desconectados.', onclick: (ev) => confirmar(ev.target.closest('.panel'), `Redefinir a senha de ${u.patente} ${u.nome}? No próximo acesso ele entra com o passaporte e cria uma senha nova; os outros aparelhos dele são desconectados.`, 'Redefinir senha', async () => { await db.roLiberar(u.id); toast('Pronto: no próximo acesso ele cria uma senha nova'); rotear(); }) })) : null,
-      el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir', title: 'Apaga o cadastro e todo o histórico de uso dele. Ele pode se cadastrar de novo depois, com senha nova.', onclick: (ev) => confirmar(ev.target.closest('.panel'), `Excluir o cadastro de ${u.patente} ${u.nome} (passaporte ${u.passaporte})? O histórico de uso dele (${u.acessos} acesso(s), ${u.copias} relatório(s)) também é apagado, e isso não pode ser desfeito. Para só impedir o uso, prefira Bloquear.`, 'Excluir cadastro', async () => { await db.roExcluir(u.id); toast('Cadastro excluído'); rotear(); }) }),
-      el('button', { class: 'btn sm ' + (u.status === 'ATIVO' ? 'danger' : 'ghost'), type: 'button', text: u.status === 'ATIVO' ? 'Bloquear' : 'Desbloquear', onclick: async () => { try { await db.roStatus(u.id, u.status === 'ATIVO' ? 'BLOQUEADO' : 'ATIVO'); toast('Atualizado'); rotear(); } catch (e) { toast(msg(e)); } } })) : null))));
-  if (!us.length) tb.append(el('tr', {}, el('td', { colspan: '8', class: 'empty', text: 'Ninguém usou o gerador ainda.' })));
-  app.append(el('div', { class: 'panel stack' }, el('h2', { text: 'Quem usa' }), el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Policial', 'Passaporte', 'Cadastro', 'Último uso', 'Acessos', 'Relatórios', 'Situação', ''].map(h => el('th', { text: h })))), tb))));
+    el('td', {}, el('span', { class: 'pill ' + (u.status === 'ATIVO' ? 'p-ok' : 'p-bad'), text: u.status === 'ATIVO' ? 'Ativo' : 'Bloqueado' })))));
+  if (!us.length) tb.append(el('tr', {}, el('td', { colspan: '7', class: 'empty', text: 'Ninguém usou o gerador ainda.' })));
+  app.append(el('div', { class: 'panel stack' }, el('h2', { text: 'Quem usa' }),
+    el('p', { class: 'small muted' }, 'O cadastro do gerador é o da Plataforma BPE. Bloquear, redefinir senha e excluir ficam em ', vePessoas() ? el('a', { href: '#/pessoas', text: 'Pessoas' }) : 'Pessoas', '.'),
+    el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Policial', 'Passaporte', 'Cadastro', 'Último uso', 'Acessos', 'Relatórios', 'Situação'].map(h => el('th', { text: h })))), tb))));
 }
 
 
@@ -1486,8 +1536,8 @@ function topoPublico() {
     el('a', { class: 'pub-marca', href: '#/' }, el('img', { src: 'img/brasao-96.png', alt: '', width: '38', height: '38' }),
       el('span', {}, el('b', { text: CFG.NOME || 'Plataforma BPE' }), el('span', { text: 'Página inicial' }))),
     el('div', { class: 'row', style: { gap: '14px' } },
-      u ? el('span', { class: 'pub-eu' }, el('b', { text: `${u.patente} ${u.nome}` }), ' · ', el('button', { class: 'lnk', type: 'button', text: 'Cadastro', title: 'Atualizar patente e nome', onclick: () => editarCadastro(() => telaPublica(rotaDe())) }), ' · ', el('button', { class: 'lnk', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); location.hash = '#/'; } }))
-        : S.eu && S.eu.status === 'ATIVO' ? el('span', { class: 'pub-eu' }, el('b', { text: `${S.eu.patente} ${S.eu.nome}`.trim() }), ' · equipe') : null,
+      u ? el('span', { class: 'pub-eu' }, el('b', { text: `${u.patente} ${u.nome}` }), ' · ', el('button', { class: 'lnk', type: 'button', text: 'Cadastro', title: 'Atualizar patente e nome', onclick: () => editarCadastro(() => telaPublica(rotaDe())) }), ' · ', el('button', { class: 'lnk', type: 'button', text: 'Sair', onclick: async () => { await sairTudo(); location.hash = '#/'; iniciar(); } }))
+        : ehEquipe() ? el('span', { class: 'pub-eu' }, el('b', { text: `${S.eu.patente} ${S.eu.nome}`.trim() }), ' · ', el('a', { class: 'lnk', href: '#/painel', text: 'Painel' })) : null,
       seletorTema()));
 }
 
@@ -1600,23 +1650,23 @@ function pedirLogin(box, oque) { // as áreas do policial mandam para a tela ún
 async function telaPortal(box) {
   const u = policial();
   const ev = (await db.evPublicos().catch(() => []))[0];
-  const instrutor = !!(S.eu && S.eu.status === 'ATIVO');
+  const instrutor = ehEquipe();
   const ITENS = [
     { t: 'BPE', d: 'O batalhão: unidades, hierarquia e contatos.', ico: ICO.bpe, tag: 'Em breve', vai: '#/bpe', login: true },
     { t: 'BPE Central', d: 'Mapa, procedimentos, manuais, ações e viaturas: o mesmo conteúdo do Discord.', ico: ICO.central, vai: '#/central', login: true },
-    { t: 'Cursos', d: instrutor ? 'Agenda de cursos e controle da equipe de instrução. Você já está conectado.' : 'Agenda de cursos e controle da equipe de instrução.', ico: ICO.cursos, tag: 'Equipe de instrução', vai: instrutor ? '#/agenda' : '#/entrar' },
+    (instrutor || !u) && { t: 'Painel da equipe', d: instrutor ? `${papelTexto()}: o que o seu cargo permite gerenciar.` : 'Cursos, pessoas e cargos, eventos e BPE Central, conforme o cargo.', ico: ICO.cursos, tag: 'Equipe', vai: '#/painel', login: true },
     { t: 'Gerador de R.O.', d: 'Monte o relatório de ocorrência para colar no tablet.', ico: ICO.ro, vai: 'ro.html', login: true },
     { t: 'Eventos', d: ev ? `${ev.nome} · até ${dataHora(ev.fim)}` : 'Eventos e premiações do BPE.', ico: ICO.eventos, tag: ev ? 'Em andamento' : null, vai: '#/evento', login: true, destaque: !!ev },
-  ];
+  ].filter(Boolean);
   const ir = (it) => { if (it.vai.startsWith('#')) location.hash = it.vai; else location.href = it.vai; };
   const volta = voltaDe();
   if (u && volta) { irPara(volta); return; } // já tem acesso: segue direto para onde ia
   let destino = volta; // para onde ir depois de entrar
-  const aviso = el('div', { class: 'note n-info acesso-destino', hidden: !volta }, el('span', { text: volta ? `Entre para abrir: ${NOMES_DESTINO[volta.split('/')[0]] || volta}.` : '' }));
-  const depoisDeEntrar = () => { if (destino) irPara(destino); else telaPublica(''); };
+  const aviso = el('div', { class: 'note n-info acesso-destino', hidden: !volta }, el('span', { text: volta ? `Entre para abrir: ${volta === 'evento/gerir' ? 'Gerenciar eventos' : NOMES_DESTINO[volta.split('/')[0]] || 'Painel da equipe'}.` : '' }));
+  const depoisDeEntrar = (r) => { if (r && r.aviso_conta) console.warn(r.aviso_conta); if (destino) irPara(destino); else iniciar(); };
   const menu = el('nav', { class: 'portal-menu', 'aria-label': 'Áreas da plataforma' }, ITENS.map(it =>
     el('a', { href: it.vai, class: 'portal-item' + (it.destaque ? ' destaque' : ''), onclick: (e) => {
-      if (!(it.login && !policial() && !(it.vai === '#/evento' && instrutor))) return;
+      if (!(it.login && !policial())) return;
       e.preventDefault(); destino = it.vai.replace(/^#\//, '');
       aviso.hidden = false; aviso.firstChild.textContent = `Entre para abrir: ${it.t}.`;
       const a = document.getElementById('acesso'); a.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1629,8 +1679,9 @@ async function telaPortal(box) {
     ? el('div', { class: 'portal-eu' }, el('span', { class: 'av', text: iniciais(u.nome) }),
         el('span', { class: 'grow' }, el('b', { text: `${u.patente} ${u.nome}` }), el('span', { class: 'small muted', text: `Passaporte ${u.passaporte}` })),
         el('div', { class: 'row', style: { gap: '6px' } }, el('button', { class: 'btn ghost sm', type: 'button', text: 'Atualizar cadastro', onclick: () => editarCadastro(() => telaPublica('')) }),
-          el('button', { class: 'btn ghost sm', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); telaPublica(''); } })))
-    : el('div', { class: 'stack', style: { gap: '10px' } }, aviso, cartaoAcesso(depoisDeEntrar));
+          el('button', { class: 'btn ghost sm', type: 'button', text: 'Sair', onclick: async () => { await sairTudo(); iniciar(); } })))
+    : el('div', { class: 'stack', style: { gap: '10px' } }, aviso, cartaoAcesso(depoisDeEntrar),
+        el('p', { class: 'small muted', style: { textAlign: 'right' } }, el('a', { class: 'lnk', href: '#/entrar?antiga=1', text: 'Entrar com o login antigo da equipe (usuário e senha)' })));
   box.append(el('div', { class: 'porta' },
     el('div', { class: 'porta-arte' }, el('div', { class: 'estrelas' }), el('div', {},
       el('img', { src: 'img/brasao-512.webp', alt: 'Brasão do Batalhão de Polícia Estadual', width: '300', height: '300' }),
@@ -1710,7 +1761,7 @@ let centralGerir = (() => { try { return sessionStorage.getItem('bpe_central_ger
 const setGerir = (v) => { centralGerir = v; try { sessionStorage.setItem('bpe_central_gerir', v ? '1' : '0'); } catch (_) {} };
 
 async function telaCentral(box) {
-  const u = policial(), podeGerir = coord(), gerir = podeGerir && centralGerir;
+  const u = policial(), podeGerir = temPermAlgum('central.gerir'), gerir = podeGerir && centralGerir;
   if (!u && !podeGerir) return pedirLogin(box, 'BPE Central');
   if (!u && podeGerir && !gerir) setGerir(true);
   const modoGerir = podeGerir && centralGerir;
@@ -1842,16 +1893,15 @@ function tabelaRanking(lista, comPassaporte) {
 // área de Eventos, separada do painel de cursos: aba Participar (policial) e aba Gerenciar (equipe com permissão)
 async function telaEventoPolicial(box) {
   const [, aba, id] = (location.hash.slice(2) || '').split('?')[0].split('/');
-  const equipe = !!(S.eu && S.eu.status === 'ATIVO');
-  if (equipe && !S.carregado) { await carregarTudo(); S.carregado = true; }
+  const equipe = ehEquipe();
   const gestor = equipe && podeEventos();
   const abas = el('nav', { class: 'abas', 'aria-label': 'Eventos' },
     el('a', { href: '#/evento', 'aria-current': aba !== 'gerir' ? 'page' : 'false', text: 'Participar' }),
     gestor ? el('a', { href: '#/evento/gerir', 'aria-current': aba === 'gerir' ? 'page' : 'false', text: 'Gerenciar eventos' }) : null);
   if (aba === 'gerir') {
-    if (!equipe) { box.append(abas, el('section', { class: 'narrow' }, el('div', { class: 'panel stack' }, el('span', { class: 'eyebrow', text: 'Equipe do BPE' }), el('h1', { text: 'Gerenciar eventos' }),
-      el('p', { class: 'muted', text: 'Entre com o seu login da equipe (o mesmo da plataforma de cursos) para criar eventos e conferir os registros.' }),
-      el('div', {}, el('a', { class: 'btn acc', href: '#/entrar?volta=evento/gerir', text: 'Entrar como equipe' }))))); return; }
+    if (!gestor) { box.append(abas, el('section', { class: 'narrow' }, el('div', { class: 'panel stack' }, el('span', { class: 'eyebrow', text: 'Equipe do BPE' }), el('h1', { text: 'Gerenciar eventos' }),
+      el('p', { class: 'muted', text: S.eu ? 'Seu cargo não inclui a gestão de eventos. Quem dá cargos é a Coordenação Geral, em Pessoas.' : 'Entre com o seu passaporte e senha para criar eventos e conferir os registros (é preciso ter o cargo).' }),
+      S.eu ? null : el('div', {}, el('a', { class: 'btn acc', href: '#/?volta=evento/gerir', text: 'Entrar' }))))); return; }
     box.append(abas); return telaEventos(box, id);
   }
   if (gestor) box.append(abas);
@@ -2261,17 +2311,21 @@ async function telaAnuncios(app, id) {
 }
 
 /* ============================================================== equipe */
+/* ================================================================ equipe de cursos */
+// A equipe de instrução de cada área de cursos (perfil por área). Cargos da plataforma ficam em Pessoas.
 async function telaEquipe(app) {
   const aprova = temPermAlgum('equipe.aprovar'), monta = temPermAlgum('equipe.gerir');
   if (!(aprova || monta)) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Seu perfil não inclui a gestão da equipe.' }))); return; }
   const busca = el('input', { type: 'search', placeholder: 'Buscar por nome, usuário ou passaporte', style: { maxWidth: '360px' } });
   const pend = S.perfis.filter(p => p.status === 'PENDENTE');
+  const mostrarTodos = el('input', { type: 'checkbox' });
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: coord() ? 'Coordenação Geral' : 'Gestão da equipe' }), el('h1', { text: 'Equipe' })), busca));
   app.append(el('div', { class: 'kpis', style: { marginBottom: '16px' } }, [['Ativos', S.perfis.filter(p => p.status === 'ATIVO').length], aprova && ['Aguardando aprovação', pend.length], ...S.areas.map(a => ['Equipe · ' + a.nome, S.membros.filter(m => m.area_id === a.id).length])].filter(Boolean).map(([t, v]) => kpi(t, v))));
   const tb = el('tbody');
-  app.append(el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Nome', 'Passaporte', 'Situação', ...S.areas.map(a => a.nome), coord() ? 'Coordenação' : null, ''].filter(Boolean).map(h => el('th', { text: h })))), tb)));
+  app.append(el('label', { class: 'check', style: { marginBottom: '10px' } }, mostrarTodos, 'Mostrar também quem ainda não é da equipe (para incluir alguém numa área)'));
+  app.append(el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Nome', 'Passaporte', 'Situação', ...S.areas.map(a => a.nome), ''].map(h => el('th', { text: h })))), tb)));
   app.append(el('p', { class: 'small muted', style: { marginTop: '10px' }, text: 'Cada pessoa recebe um perfil de permissão em cada área (escolha no seletor da coluna da área). Depois, o botão ⚙ ao lado dá ou tira permissões só daquela pessoa, naquela área. Quem é da Coordenação Geral tem todas as permissões e não precisa de perfil. '
-    + (coord() ? 'Os perfis (Supervisor, Instrutor, Estagiário e os que você criar) são editados em Perfis de permissão.' : 'Você só atribui perfis e permissões que você também tem, e não nomeia quem monta equipe: isso é da Coordenação Geral.') }));
+    + (coord() ? 'Os perfis (Supervisor, Instrutor, Estagiário e os que você criar) são editados em Cargos e perfis. Coordenação Geral e cargos da plataforma são dados em Pessoas.' : 'Você só atribui perfis e permissões que você também tem, e não nomeia quem monta equipe: isso é da Coordenação Geral.') }));
 
   // as mesmas regras do banco (posso_atribuir / posso_mexer_membro), para a tela já mostrar só o que é possível
   const cabe = (a, perms) => coord() || (temPerm('equipe.gerir', a) && perms.every(x => temPerm(x, a)) && !perms.includes('equipe.gerir'));
@@ -2281,15 +2335,16 @@ async function telaEquipe(app) {
   function desenhar() {
     const qy = busca.value.trim().toLowerCase(); tb.textContent = '';
     const ordem = { PENDENTE: 0, ATIVO: 1, BLOQUEADO: 2 };
-    S.perfis.filter(p => !qy || [p.nome, p.usuario, p.passaporte].some(x => String(x || '').toLowerCase().includes(qy))).sort((x, y) => ordem[x.status] - ordem[y.status] || x.nome.localeCompare(y.nome)).forEach(p => {
+    const daEquipe = (p) => p.coordenador || S.membros.some(m => m.perfil_id === p.id) || p.status === 'PENDENTE';
+    S.perfis.filter(p => mostrarTodos.checked || qy || daEquipe(p)).filter(p => !qy || [p.nome, p.usuario, p.passaporte].some(x => String(x || '').toLowerCase().includes(qy))).sort((x, y) => ordem[x.status] - ordem[y.status] || x.nome.localeCompare(y.nome)).forEach(p => {
       const st = { ATIVO: ['p-ok', 'Ativo'], PENDENTE: ['p-warn', 'Aguardando'], BLOQUEADO: ['p-bad', 'Bloqueado'] }[p.status];
       const eu = p.id === S.eu.id;
-      const tr = el('tr', {}, el('td', {}, el('strong', { text: `${p.patente} ${p.nome}` }), el('span', { class: 'sub', text: `@${p.usuario}${p.discord_id ? ' · Discord ✓' : ''}${eu ? ' · você' : ''}${p.coordenador ? ' · todas as permissões' : ''}` })),
+      const tr = el('tr', {}, el('td', {}, el('strong', { text: `${p.patente} ${p.nome}` }), el('span', { class: 'sub', text: `${p.ro_id ? 'cadastro da Plataforma' : '@' + p.usuario + ' (conta antiga)'}${p.discord_id ? ' · Discord ✓' : ''}${eu ? ' · você' : ''}${p.coordenador ? ' · Coordenação Geral: todas as permissões' : ''}` })),
         el('td', { class: 'mono', text: p.passaporte || '—' }), el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] })));
       S.areas.forEach(a => {
         const m = membroDe(p.id, a.id);
         const pode = !eu && p.status === 'ATIVO' && possoMexer(p, a.id);
-        const opcoes = S.permPerfis.filter(t => cabe(a.id, t.permissoes) || (m && m.perfil_permissao_id === t.id));
+        const opcoes = S.permPerfis.filter(t => t.escopo !== 'PLATAFORMA').filter(t => cabe(a.id, t.permissoes) || (m && m.perfil_permissao_id === t.id));
         const s = el('select', { disabled: !pode, 'aria-label': `Perfil de ${p.nome} em ${a.nome}`, style: { minWidth: '130px' } }, opt('', '—'), opcoes.map(t => opt(t.id, t.nome, m && m.perfil_permissao_id === t.id)));
         s.addEventListener('change', async () => {
           try { await db.definirMembro(p.id, a.id, s.value || null); S.membros = await db.membros(); toast(s.value ? `${p.nome}: ${tplDe(s.value).nome} em ${a.nome}${personalizado(m) ? ' (ajustes individuais zerados)' : ''}` : `${p.nome} saiu de ${a.nome}`); desenhar(); }
@@ -2302,11 +2357,6 @@ async function telaEquipe(app) {
           title: porque, 'aria-label': porque, onclick: () => personalizarMembro(p, a, m, cabe, async () => { S.membros = await db.membros(); desenhar(); }) });
         tr.append(el('td', {}, el('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } }, s, aj)));
       });
-      if (coord()) {
-        const ck = el('input', { type: 'checkbox', checked: p.coordenador ? 'checked' : null, disabled: eu || p.status !== 'ATIVO', 'aria-label': 'Coordenação Geral' });
-        ck.addEventListener('change', async () => { try { await db.atualizarPerfil(p.id, { coordenador: ck.checked }); S.perfis = await db.perfis(); toast(ck.checked ? `${p.nome} agora é da Coordenação Geral` : `${p.nome} saiu da Coordenação Geral`); } catch (e) { toast(msg(e)); ck.checked = !ck.checked; } });
-        tr.append(el('td', {}, el('label', { class: 'check' }, ck)));
-      }
       const acoes = el('div', { class: 'row', style: { flexWrap: 'nowrap' } });
       const muda = (status, t) => el('button', { class: 'btn sm ' + (status === 'BLOQUEADO' ? 'danger' : status === 'ATIVO' && p.status === 'PENDENTE' ? 'acc' : 'ghost'), type: 'button', text: t,
         onclick: async () => { try { await db.atualizarPerfil(p.id, { status }); await recarregar(); toast(`${p.nome}: ${{ ATIVO: 'ativo', BLOQUEADO: 'bloqueado' }[status]}`); } catch (e) { toast(msg(e)); } } });
@@ -2317,18 +2367,176 @@ async function telaEquipe(app) {
       }
       if (!eu && coord()) acoes.append(el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir', title: 'Apaga o acesso desta pessoa à plataforma. Quem já deu aula não pode ser excluído (use Bloquear).',
         onclick: (ev) => confirmar(ev.target.closest('.tbl-wrap').parentNode, `Excluir ${p.patente} ${p.nome} (@${p.usuario}) da plataforma? O login e as funções dele são apagados e isso não pode ser desfeito. Quem já deu aula não pode ser excluído: nesse caso, use Bloquear.`, 'Excluir pessoa',
-          async () => { await db.excluirMembro(p.id); await recarregar(); toast(`${p.nome} foi excluído da plataforma`); }) }));
+          async () => { await db.pessoaExcluir(p.id, p.ro_id || null); await recarregar(); toast(`${p.nome} foi excluído da plataforma`); }) }));
       tr.append(el('td', {}, acoes)); tb.append(tr);
     });
-    if (!tb.children.length) tb.append(el('tr', {}, el('td', { colspan: String(5 + S.areas.length), class: 'empty', text: 'Ninguém encontrado.' })));
+    if (!tb.children.length) tb.append(el('tr', {}, el('td', { colspan: String(4 + S.areas.length), class: 'empty', text: 'Ninguém encontrado.' })));
+  }
+  busca.addEventListener('input', desenhar); mostrarTodos.addEventListener('change', desenhar); desenhar();
+}
+
+/* ================================================================ pessoas */
+// Todo mundo da plataforma numa lista só: cadastros de policial (passaporte e senha) e contas antigas da equipe.
+// Na ficha de cada pessoa: acesso (bloquear, senha), cargo na plataforma e perfil em cada área de cursos.
+const PS = { busca: '', filtro: 'todos' };
+const situacaoPessoa = (x) => (x.ro_id ? x.ro_status : x.perfil_status) || 'ATIVO';
+const ST_PESSOA = { ATIVO: ['p-ok', 'Ativo'], PENDENTE: ['p-warn', 'Aguardando aprovação'], BLOQUEADO: ['p-bad', 'Bloqueado'] };
+const contaAntiga = (x) => !!x.perfil_id && !x.ro_id;
+const comCargo = (x) => x.coordenador || !!x.cargo_id || S.membros.some(m => m.perfil_id === x.perfil_id);
+const equipeTexto = (x) => S.membros.filter(m => m.perfil_id === x.perfil_id).map(m => `${nomeTpl(m)} · ${area(m.area_id).nome}`).join(', ');
+
+async function telaPessoas(app) {
+  if (!vePessoas()) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Pessoas é da Coordenação Geral (e de quem ela der um cargo com essa permissão). A equipe de cada área de cursos fica em Equipe.' }))); return; }
+  let lista = await db.pessoas();
+  const busca = el('input', { type: 'search', placeholder: 'Buscar por nome ou passaporte', value: PS.busca, style: { maxWidth: '320px' } });
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Gestão da plataforma' }), el('h1', { text: 'Pessoas' })), busca));
+  const kpis = el('div', { class: 'kpis', style: { marginBottom: '14px' } });
+  app.append(kpis, el('div', { class: 'note n-info', style: { marginBottom: '14px' } }, el('b', { text: 'Como funciona' }),
+    el('span', { text: 'Todo cadastro novo (página inicial, passaporte e senha) entra como policial: BPE Central, Gerador de R.O. e Eventos. Clique em uma pessoa para mudar o acesso, dar um cargo na plataforma (Coordenação Geral, Supervisão da plataforma e os que você criar em Cargos e perfis) ou incluí-la na equipe de instrução de uma área de cursos.' })));
+  const filtros = el('div', { class: 'seg', role: 'group', 'aria-label': 'Filtrar pessoas', style: { marginBottom: '12px', flexWrap: 'wrap' } });
+  const tb = el('tbody');
+  app.append(filtros, el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Pessoa', 'Passaporte', 'Cargo', 'Equipe de instrução', 'Situação', 'Último acesso', ''].map(h => el('th', { text: h })))), tb)));
+
+  const recarregar = async (abrir) => {
+    [lista, S.perfis, S.membros] = await Promise.all([db.pessoas(), db.perfis(), db.membros()]);
+    S.eu = S.perfis.find(p => p.id === S.eu.id) || S.eu;
+    montarBarra(); marcarNav('pessoas'); desenhar();
+    if (abrir) { const x = lista.find(y => (abrir.perfil_id && y.perfil_id === abrir.perfil_id) || (abrir.ro_id && y.ro_id === abrir.ro_id)); if (x) fichaPessoa(x, lista, recarregar); else fecharSheet(); }
+  };
+  const FILTROS = [['todos', 'Todos', () => true], ['cargo', 'Com cargo', comCargo], ['policiais', 'Policiais', (x) => !comCargo(x) && !contaAntiga(x)],
+    ['bloqueados', 'Bloqueados', (x) => situacaoPessoa(x) === 'BLOQUEADO'], ['antigas', 'Contas antigas da equipe', contaAntiga]];
+  function desenhar() {
+    PS.busca = busca.value;
+    const qy = busca.value.trim().toLowerCase();
+    kpis.replaceChildren(kpi('Cadastros', lista.filter(x => x.ro_id).length), kpi('Com cargo', lista.filter(comCargo).length), kpi('Bloqueados', lista.filter(x => situacaoPessoa(x) === 'BLOQUEADO').length),
+      ...(lista.some(contaAntiga) ? [kpi('Contas antigas a unir', lista.filter(contaAntiga).length)] : []));
+    filtros.replaceChildren(...FILTROS.filter(([k, , f]) => k !== 'antigas' || lista.some(f)).map(([k, t, f]) => el('button', { type: 'button', 'aria-pressed': String(PS.filtro === k), text: `${t} (${lista.filter(f).length})`, onclick: () => { PS.filtro = k; desenhar(); } })));
+    const f = (FILTROS.find(([k]) => k === PS.filtro) || FILTROS[0])[2];
+    const ordem = { PENDENTE: 0, ATIVO: 1, BLOQUEADO: 2 };
+    tb.textContent = '';
+    lista.filter(f).filter(x => !qy || [x.nome, x.passaporte, x.usuario].some(v => String(v || '').toLowerCase().includes(qy)))
+      .sort((a, b) => (ordem[situacaoPessoa(a)] - ordem[situacaoPessoa(b)]) || (comCargo(b) - comCargo(a)) || a.nome.localeCompare(b.nome))
+      .forEach(x => {
+        const st = ST_PESSOA[situacaoPessoa(x)] || ST_PESSOA.ATIVO, eu = x.perfil_id === S.eu.id;
+        const abrir = () => fichaPessoa(x, lista, recarregar);
+        tb.append(el('tr', { class: 'clicavel', style: { cursor: 'pointer' }, onclick: (e) => { if (!e.target.closest('button')) abrir(); } },
+          el('td', {}, el('strong', { text: `${x.patente} ${x.nome}`.trim() }),
+            el('span', { class: 'sub', text: [eu ? 'você' : null, contaAntiga(x) ? `conta antiga @${x.usuario}` : null, x.ro_id && !x.perfil_id ? 'ainda não entrou depois da conta única' : null, x.reentrada_liberada ? 'aguardando nova senha' : null].filter(Boolean).join(' · ') })),
+          el('td', { class: 'mono', text: x.passaporte || '—' }),
+          el('td', {}, el('span', { class: 'pill ' + (x.coordenador ? 'p-warn' : x.cargo_id ? 'p-info' : 'p-off'), text: nomeCargo(x) })),
+          el('td', { class: 'small', text: equipeTexto(x) || '—' }),
+          el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] })),
+          el('td', { class: 'small', text: x.ultimo_acesso ? new Date(x.ultimo_acesso).toLocaleString('pt-BR') : '—' }),
+          el('td', {}, el('button', { class: 'btn sm ghost', type: 'button', text: 'Abrir', onclick: abrir }))));
+      });
+    if (!tb.children.length) tb.append(el('tr', {}, el('td', { colspan: '7', class: 'empty', text: 'Ninguém encontrado.' })));
   }
   busca.addEventListener('input', desenhar); desenhar();
 }
 
+function fichaPessoa(x, lista, recarregar) {
+  const eu = x.perfil_id === S.eu.id, sit = situacaoPessoa(x), st = ST_PESSOA[sit] || ST_PESSOA.ATIVO;
+  const p = x.perfil_id ? perfil(x.perfil_id) : null;
+  const err = el('div', { class: 'err' });
+  const tenta = (fn, ok) => async (ev) => { err.textContent = ''; if (ev && ev.target) ev.target.disabled = true; try { await fn(); toast(ok); await recarregar(x); } catch (e) { err.textContent = msg(e); if (ev && ev.target) ev.target.disabled = false; } };
+  const secao = (t, ...k) => el('section', { class: 'panel stack', style: { gap: '10px' } }, el('h3', { style: { margin: '0' }, text: t }), ...k);
+  const nome = `${x.patente} ${x.nome}`.trim();
+
+  // 1) acesso
+  const podeSit = !eu && (coord() || temPermAlgum('pessoas.gerir') || (contaAntiga(x) && temPermAlgum('equipe.aprovar'))) && !(x.coordenador && !coord());
+  const podeSenha = !!x.ro_id && !eu && (coord() || temPermAlgum('pessoas.gerir') || temPermAlgum('ro.gerir')) && !(x.coordenador && !coord());
+  const acoesAcesso = el('div', { class: 'row', style: { gap: '8px' } });
+  if (podeSit) {
+    if (sit === 'PENDENTE') acoesAcesso.append(el('button', { class: 'btn sm acc', type: 'button', text: 'Aprovar', onclick: tenta(() => db.pessoaSituacao(x.perfil_id, x.ro_id, 'ATIVO'), `${x.nome}: aprovado`) }),
+      el('button', { class: 'btn sm danger', type: 'button', text: 'Recusar', onclick: tenta(() => db.pessoaSituacao(x.perfil_id, x.ro_id, 'BLOQUEADO'), `${x.nome}: recusado`) }));
+    else if (sit === 'ATIVO') acoesAcesso.append(el('button', { class: 'btn sm danger', type: 'button', text: 'Bloquear', title: 'A pessoa deixa de entrar em toda a plataforma (Central, gerador, eventos e painel).', onclick: tenta(() => db.pessoaSituacao(x.perfil_id, x.ro_id, 'BLOQUEADO'), `${x.nome}: bloqueado`) }));
+    else acoesAcesso.append(el('button', { class: 'btn sm', type: 'button', text: 'Desbloquear', onclick: tenta(() => db.pessoaSituacao(x.perfil_id, x.ro_id, 'ATIVO'), `${x.nome}: desbloqueado`) }));
+  }
+  if (podeSenha) acoesAcesso.append(x.reentrada_liberada ? el('span', { class: 'pill p-ok', text: 'Aguardando nova senha' })
+    : el('button', { class: 'btn sm ghost', type: 'button', text: 'Redefinir senha', title: 'Use quando a pessoa esquecer a senha.', onclick: (ev) => confirmar(ev.target.closest('.panel'),
+      `Redefinir a senha de ${nome}? No próximo acesso, ${x.nome} usa "Criar cadastro" com o mesmo passaporte e escolhe uma senha nova; os outros aparelhos são desconectados. Avise para fazer isso logo: até lá, quem usar esse passaporte primeiro define a senha.`, 'Redefinir senha',
+      tenta(() => db.pessoaRedefinirSenha(x.ro_id), 'Pronto: no próximo acesso ela cria uma senha nova')) }));
+  const blocoAcesso = secao('Acesso à plataforma',
+    el('div', { class: 'row', style: { gap: '8px' } }, el('span', { class: 'pill ' + st[0], text: st[1] }),
+      el('span', { class: 'small muted', text: x.ro_id ? `Cadastro em ${new Date(x.criado_em).toLocaleDateString('pt-BR')} · ${x.acessos} acesso(s) ao gerador · ${x.copias} relatório(s)` : `Conta antiga da equipe: entra com o usuário @${x.usuario}` })),
+    acoesAcesso.children.length ? acoesAcesso : el('p', { class: 'small muted', text: eu ? 'Este é você.' : 'Seu cargo não permite mudar o acesso desta pessoa.' }));
+
+  // 2) cargo na plataforma (só a Coordenação Geral muda)
+  const cargos = S.permPerfis.filter(t => t.escopo === 'PLATAFORMA');
+  const podeCargo = coord() && !!x.perfil_id && !eu && sit !== 'BLOQUEADO';
+  const atual = x.coordenador ? 'COORD' : (x.cargo_id || '');
+  const opcoes = [['', 'Policial', 'BPE Central, Gerador de R.O. e Eventos. É o acesso de todo cadastro novo.', []],
+    ['COORD', 'Coordenação Geral', 'Tudo: pessoas, cargos, cursos, eventos e BPE Central.', []],
+    ...cargos.map(t => [t.id, t.nome, t.descricao, t.permissoes])];
+  const nomeRadio = 'cargo-' + (x.perfil_id || x.ro_id);
+  const blocoCargo = secao('Cargo na plataforma',
+    el('div', { class: 'stack', style: { gap: '6px' } }, opcoes.map(([v, t, d, perms]) => {
+      const r = el('input', { type: 'radio', name: nomeRadio, value: v, checked: v === atual ? 'checked' : null, disabled: !podeCargo });
+      r.addEventListener('change', () => { if (!r.checked) return;
+        const fazer = tenta(() => db.definirCargo(x.perfil_id, v === 'COORD', v === 'COORD' ? null : v || null), `${x.nome}: ${t}`);
+        if (v !== 'COORD') return fazer();
+        const antes = r.closest('.stack').querySelector(`input[value="${atual}"]`); if (antes) antes.checked = true; // só muda depois de confirmar
+        confirmar(r.closest('.panel'), `Dar a Coordenação Geral a ${nome}? A pessoa passa a ter todas as permissões, inclusive dar cargos e excluir pessoas.`, 'Sim, dar Coordenação', fazer); });
+      return el('label', { class: 'check', style: { alignItems: 'flex-start', opacity: podeCargo || v === atual ? null : '.6' } }, r,
+        el('span', { class: 'stack', style: { gap: '2px' } }, el('b', { text: t }), el('small', { class: 'muted', style: { fontWeight: '400' }, text: d || '' }),
+          perms.length ? el('span', { class: 'row', style: { gap: '4px', flexWrap: 'wrap' } }, perms.map(k => el('span', { class: 'pill p-info', style: { fontSize: '11px' }, text: PERM_ROT[k] || k }))) : null));
+    })),
+    !x.perfil_id ? el('p', { class: 'small muted', text: `${x.nome} ainda não entrou na plataforma depois da conta única. O cargo é liberado quando ${x.nome} entrar uma vez pela página inicial.` })
+      : !coord() ? el('p', { class: 'small muted', text: 'Só a Coordenação Geral dá cargos na plataforma.' })
+      : eu ? el('p', { class: 'small muted', text: 'Ninguém muda o próprio cargo.' }) : null,
+    coord() ? el('p', { class: 'small muted' }, 'Crie ou edite cargos em ', el('a', { href: '#/permissoes', text: 'Cargos e perfis' }), '.') : null);
+
+  // 3) equipe de instrução (perfil por área) — mesmas regras do banco (posso_atribuir / posso_mexer_membro)
+  const cabe = (a, perms) => coord() || (temPerm('equipe.gerir', a) && perms.every(k => temPerm(k, a)) && !perms.includes('equipe.gerir'));
+  const possoMexer = (a) => coord() || (!!p && p.id !== S.eu.id && !p.coordenador && temPerm('equipe.gerir', a) && cabe(a, permsDe(p.id, a)));
+  const perfisArea = S.permPerfis.filter(t => t.escopo !== 'PLATAFORMA');
+  const blocoEquipe = secao('Equipe de instrução (cursos)',
+    el('p', { class: 'small muted', text: 'Perfil em cada área de cursos. O ⚙ dá ou tira permissões só desta pessoa, naquela área.' }),
+    S.areas.length ? el('div', { class: 'stack', style: { gap: '8px' } }, S.areas.map(a => {
+      const m = x.perfil_id ? membroDe(x.perfil_id, a.id) : null;
+      const pode = !!p && !eu && p.status === 'ATIVO' && possoMexer(a.id);
+      const ops = perfisArea.filter(t => cabe(a.id, t.permissoes) || (m && m.perfil_permissao_id === t.id));
+      const sel = el('select', { disabled: !pode, 'aria-label': `Perfil de ${x.nome} em ${a.nome}`, style: { minWidth: '160px' } }, opt('', '— fora da área'), ops.map(t => opt(t.id, t.nome, m && m.perfil_permissao_id === t.id)));
+      sel.addEventListener('change', tenta(() => db.definirMembro(x.perfil_id, a.id, sel.value || null), sel.value ? `${x.nome}: ${(tplDe(sel.value) || {}).nome} em ${a.nome}` : `${x.nome} saiu de ${a.nome}`));
+      const porque = !p ? 'Liberado depois que a pessoa entrar uma vez.' : eu ? 'Ninguém altera as próprias permissões.' : p.status !== 'ATIVO' ? 'Desbloqueie ou aprove primeiro.' : !m ? 'Escolha um perfil nesta área primeiro.' : !pode ? 'Você não pode alterar as permissões desta pessoa.' : `Personalizar as permissões em ${a.nome}`;
+      const aj = el('button', { class: 'btn sm ' + (personalizado(m) ? 'acc' : 'ghost'), type: 'button', text: personalizado(m) ? '⚙ ajustado' : '⚙', disabled: !(m && pode), title: porque, 'aria-label': porque,
+        onclick: () => personalizarMembro(p, a, m, cabe, async () => { await recarregar(x); }) });
+      return el('div', { class: 'row', style: { gap: '8px', flexWrap: 'nowrap' } }, el('span', { style: { minWidth: '90px' } }, el('span', { class: 'dot-cor', style: { display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', background: a.cor, marginRight: '6px' } }), a.nome), sel, aj);
+    })) : el('p', { class: 'small muted', text: 'Nenhuma área de cursos criada.' }));
+
+  // 4) unir conta antiga / excluir (Coordenação)
+  const extra = [];
+  if (coord() && contaAntiga(x)) {
+    const cand = lista.filter(y => y.ro_id && (!y.perfil_id || (!y.coordenador && !y.cargo_id && !S.membros.some(m => m.perfil_id === y.perfil_id))));
+    const mesmo = cand.find(y => String(y.passaporte).toUpperCase() === String(x.passaporte || '').trim().toUpperCase());
+    const sel = el('select', { 'aria-label': 'Cadastro de policial' }, opt('', 'Escolha o cadastro de policial…'), cand.map(y => opt(y.ro_id, `${y.patente} ${y.nome} · ${y.passaporte}${y === mesmo ? ' (mesmo passaporte)' : ''}`, y === mesmo)));
+    extra.push(secao('Unir ao cadastro de policial',
+      el('p', { class: 'small muted', text: `Esta conta antiga (@${x.usuario}) ainda entra com usuário e senha. Unida ao cadastro de policial da mesma pessoa, ela passa a entrar só com passaporte e senha, mantendo cargo, áreas e o histórico de aulas. A própria pessoa também pode unir, entrando com o login antigo.` }),
+      el('div', { class: 'row', style: { gap: '8px' } }, sel, el('button', { class: 'btn sm acc', type: 'button', text: 'Unir', onclick: (ev) => {
+        if (!sel.value) return (err.textContent = 'Escolha o cadastro de policial.');
+        const y = cand.find(z => z.ro_id === sel.value);
+        confirmar(ev.target.closest('.panel'), `Unir a conta @${x.usuario} (${nome}) ao cadastro de ${y.patente} ${y.nome} (passaporte ${y.passaporte})? Confira se é a mesma pessoa.`, 'Sim, unir', tenta(() => db.pessoaUnir(x.perfil_id, y.ro_id), 'Contas unidas'));
+      } }))));
+  }
+  if (coord() && !eu) extra.push(secao('Excluir da plataforma',
+    el('p', { class: 'small muted', text: x.turmas ? `${x.nome} já deu aula (${x.turmas} turma(s)): para não perder o histórico, use Bloquear.` : 'Apaga o cadastro, a conta, os cargos e o histórico de uso do gerador. A pessoa pode se cadastrar de novo depois, como policial.' }),
+    el('div', {}, el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir pessoa', disabled: !!x.turmas, onclick: (ev) => confirmar(ev.target.closest('.panel'),
+      `Excluir ${nome} (passaporte ${x.passaporte || '—'}) da plataforma? Isso não pode ser desfeito.`, 'Excluir pessoa', async () => { err.textContent = ''; try { await db.pessoaExcluir(x.perfil_id, x.ro_id); toast(`${x.nome} foi excluído da plataforma`); fecharSheet(); await recarregar(); } catch (e) { err.textContent = msg(e); } }) }))));
+
+  abrirSheet(el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `Passaporte ${x.passaporte || '—'}` }), el('h2', { style: { margin: '0' }, text: nome }),
+      el('span', { class: 'small muted', text: [nomeCargo(x), equipeTexto(x), x.discord_id ? 'Discord ✓' : null].filter(Boolean).join(' · ') })),
+    err, blocoAcesso, blocoCargo, blocoEquipe, ...extra,
+    el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: 'Fechar', onclick: fecharSheet })));
+  $('#sheet-in').classList.add('largo');
+}
+
 // lista de caixinhas com o catálogo de permissões; marca = tem a permissão
-function caixasPermissoes(marcadas, { bloqueada = () => false, nota = () => null } = {}) {
-  const caixas = {};
-  const box = el('div', { class: 'stack', style: { gap: '14px' } }, PERMISSOES.map(([grupo, lista]) => el('fieldset', { style: { border: '1px solid var(--line, rgba(128,128,128,.25))', borderRadius: '10px', padding: '10px 14px', margin: '0' } },
+// escopo 'PLATAFORMA': só as permissões de um cargo da plataforma; 'AREA': as de uma área de cursos
+const permsDoEscopo = (escopo) => (escopo === 'PLATAFORMA' ? (k) => PERM_PLAT.includes(k) : (k) => !PERM_SO_PLAT.includes(k));
+function caixasPermissoes(marcadas, { bloqueada = () => false, nota = () => null, escopo = 'AREA' } = {}) {
+  const caixas = {}, vale = permsDoEscopo(escopo);
+  const grupos = PERMISSOES.map(([g, l]) => [g, l.filter(([k]) => vale(k))]).filter(([, l]) => l.length);
+  const box = el('div', { class: 'stack', style: { gap: '14px' } }, grupos.map(([grupo, lista]) => el('fieldset', { style: { border: '1px solid var(--line, rgba(128,128,128,.25))', borderRadius: '10px', padding: '10px 14px', margin: '0' } },
     el('legend', { class: 'eyebrow', style: { padding: '0 6px' }, text: grupo }),
     lista.map(([k, rot, desc]) => {
       const ck = el('input', { type: 'checkbox', checked: marcadas.includes(k) ? 'checked' : null, disabled: bloqueada(k) });
@@ -2372,43 +2580,50 @@ function personalizarMembro(p, a, m, cabe, depois) {
 
 /* ================================================= perfis de permissão */
 async function telaPermissoes(app) {
-  if (!coord()) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Só a Coordenação Geral edita os perfis de permissão.' }))); return; }
+  if (!coord()) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Só a Coordenação Geral edita cargos e perfis.' }))); return; }
   S.permPerfis = await db.permPerfis();
-  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Coordenação Geral' }), el('h1', { text: 'Perfis de permissão' })),
-    el('button', { class: 'btn acc', type: 'button', text: '+ Novo perfil', onclick: () => editarPermPerfil({ nome: '', descricao: '', permissoes: [] }) })));
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Coordenação Geral' }), el('h1', { text: 'Cargos e perfis' }))));
   app.append(el('div', { class: 'note n-info', style: { marginBottom: '16px' } }, el('b', { text: 'Como funciona' }),
-    el('span', { text: 'Um perfil é um pacote de permissões. Na Equipe, cada pessoa recebe um perfil em cada área, e ainda dá para ajustar permissões só dela (botão ⚙). Mudar um perfil aqui muda na hora para todos que o usam. A Coordenação Geral tem todas as permissões, sempre.' })));
-  const grade = el('div', { class: 'stack', style: { gap: '12px' } });
-  S.permPerfis.forEach(t => {
-    const uso = S.membros.filter(m => m.perfil_permissao_id === t.id).length;
-    grade.append(el('div', { class: 'panel stack', style: { gap: '10px' } },
-      el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'flex-start' } },
-        el('div', { class: 'stack', style: { gap: '2px' } }, el('h2', { style: { margin: '0' } }, t.nome, t.codigo ? el('span', { class: 'pill p-off', style: { marginLeft: '8px', fontSize: '11px' }, text: 'padrão' }) : null),
-          el('span', { class: 'small muted', text: `${t.descricao ? t.descricao + ' · ' : ''}${uso} atribuição(ões) na equipe` })),
-        el('div', { class: 'row', style: { gap: '6px' } },
-          el('button', { class: 'btn sm', type: 'button', text: 'Editar', onclick: () => editarPermPerfil(t) }),
-          el('button', { class: 'btn sm ghost', type: 'button', text: 'Duplicar', onclick: () => editarPermPerfil({ nome: `${t.nome} (cópia)`.slice(0, 40), descricao: t.descricao, permissoes: [...t.permissoes] }) }),
-          !t.codigo ? el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir', disabled: uso > 0, title: uso ? 'Em uso: troque o perfil dessas pessoas na Equipe antes de excluir.' : null,
-            onclick: (ev) => confirmar(ev.target.closest('.panel'), `Excluir o perfil ${t.nome}?`, 'Excluir perfil', async () => { await db.excluirPermPerfil(t.id); toast('Perfil excluído'); rotear(); }) }) : null)),
-      el('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, t.permissoes.length ? t.permissoes.map(k => el('span', { class: 'pill p-info', text: PERM_ROT[k] || k })) : el('span', { class: 'small muted', text: 'Nenhuma permissão.' }))));
-  });
-  app.append(grade);
+    el('span', { text: 'Um cargo ou perfil é um pacote de permissões. O cargo da plataforma vale em tudo (pessoas, BPE Central, eventos, Gerador de R.O.). O perfil da equipe de instrução vale numa área de cursos. Quem não tem nenhum é policial. Dê cargos e perfis em Pessoas. Mudar um pacote aqui muda na hora para todos que o usam. A Coordenação Geral tem todas as permissões, sempre.' })));
+  const bloco = (escopo, titulo, desc, novoTxt) => {
+    const grade = el('div', { class: 'stack', style: { gap: '12px' } });
+    S.permPerfis.filter(t => (t.escopo || 'AREA') === escopo).forEach(t => {
+      const uso = escopo === 'PLATAFORMA' ? S.perfis.filter(p => p.cargo_id === t.id).length : S.membros.filter(m => m.perfil_permissao_id === t.id).length;
+      grade.append(el('div', { class: 'panel stack', style: { gap: '10px' } },
+        el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'flex-start' } },
+          el('div', { class: 'stack', style: { gap: '2px' } }, el('h3', { style: { margin: '0' } }, t.nome, t.codigo ? el('span', { class: 'pill p-off', style: { marginLeft: '8px', fontSize: '11px' }, text: 'padrão' }) : null),
+            el('span', { class: 'small muted', text: `${t.descricao ? t.descricao + ' · ' : ''}${uso} ${escopo === 'PLATAFORMA' ? 'pessoa(s)' : 'atribuição(ões) na equipe'}` })),
+          el('div', { class: 'row', style: { gap: '6px' } },
+            el('button', { class: 'btn sm', type: 'button', text: 'Editar', onclick: () => editarPermPerfil(t) }),
+            el('button', { class: 'btn sm ghost', type: 'button', text: 'Duplicar', onclick: () => editarPermPerfil({ nome: `${t.nome} (cópia)`.slice(0, 40), descricao: t.descricao, permissoes: [...t.permissoes], escopo }) }),
+            !t.codigo ? el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir', disabled: uso > 0, title: uso ? 'Em uso: troque o cargo ou perfil dessas pessoas em Pessoas antes de excluir.' : null,
+              onclick: (ev) => confirmar(ev.target.closest('.panel'), `Excluir ${t.nome}?`, 'Excluir', async () => { await db.excluirPermPerfil(t.id); toast('Excluído'); rotear(); }) }) : null)),
+        el('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, t.permissoes.length ? t.permissoes.map(k => el('span', { class: 'pill p-info', text: PERM_ROT[k] || k })) : el('span', { class: 'small muted', text: 'Nenhuma permissão.' }))));
+    });
+    if (!grade.children.length) grade.append(el('p', { class: 'small muted', text: 'Nenhum ainda.' }));
+    return el('section', { class: 'stack', style: { gap: '10px', marginBottom: '26px' } },
+      el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('div', { class: 'stack', style: { gap: '2px' } }, el('h2', { style: { margin: '0' }, text: titulo }), el('span', { class: 'small muted', text: desc })),
+        el('button', { class: 'btn acc sm', type: 'button', text: novoTxt, onclick: () => editarPermPerfil({ nome: '', descricao: '', permissoes: [], escopo }) })), grade);
+  };
+  app.append(bloco('PLATAFORMA', 'Cargos da plataforma', 'Valem em tudo: pessoas, BPE Central, eventos e Gerador de R.O.', '+ Novo cargo'),
+    bloco('AREA', 'Perfis da equipe de instrução', 'Valem numa área de cursos (Cursos, Academy…): agenda, aulas, cursos, anúncios e relatórios.', '+ Novo perfil'));
 }
 
 function editarPermPerfil(t) {
-  const nome = el('input', { type: 'text', maxlength: '40', value: t.nome }), desc = el('input', { type: 'text', maxlength: '200', value: t.descricao || '', placeholder: 'Opcional: para que serve este perfil' });
-  const cx = caixasPermissoes(t.permissoes || []);
+  const escopo = t.escopo || 'AREA', plat = escopo === 'PLATAFORMA';
+  const nome = el('input', { type: 'text', maxlength: '40', value: t.nome }), desc = el('input', { type: 'text', maxlength: '200', value: t.descricao || '', placeholder: plat ? 'Opcional: o que esse cargo faz' : 'Opcional: para que serve este perfil' });
+  const cx = caixasPermissoes(t.permissoes || [], { escopo });
   const err = el('div', { class: 'err' });
-  const uso = t.id ? S.membros.filter(m => m.perfil_permissao_id === t.id).length : 0;
-  abrirSheet(el('h2', { text: t.id ? `Editar perfil ${t.nome}` : 'Novo perfil de permissão' }),
-    uso ? el('div', { class: 'note n-warn' }, el('b', { text: `Em uso por ${uso} atribuição(ões)` }), el('span', { text: 'A mudança vale na hora para todos que usam este perfil (os ajustes individuais de cada um continuam).' })) : null,
+  const uso = t.id ? (plat ? S.perfis.filter(p => p.cargo_id === t.id).length : S.membros.filter(m => m.perfil_permissao_id === t.id).length) : 0;
+  abrirSheet(el('h2', { text: t.id ? `Editar ${t.nome}` : plat ? 'Novo cargo da plataforma' : 'Novo perfil da equipe de instrução' }),
+    uso ? el('div', { class: 'note n-warn' }, el('b', { text: `Em uso por ${uso} ${plat ? 'pessoa(s)' : 'atribuição(ões)'}` }), el('span', { text: 'A mudança vale na hora para todos que usam este pacote.' })) : null,
     el('div', { class: 'grid2' }, campo('Nome', nome), campo('Descrição', desc)),
     cx.box, err,
     el('div', { class: 'row' },
       el('button', { class: 'btn acc', type: 'button', text: 'Salvar', onclick: async (ev) => {
-        if (nome.value.trim().length < 2) return (err.textContent = 'Dê um nome ao perfil (pelo menos 2 letras).');
+        if (nome.value.trim().length < 2) return (err.textContent = 'Dê um nome (pelo menos 2 letras).');
         ev.target.disabled = true;
-        try { await db.salvarPermPerfil({ id: t.id, nome: nome.value.trim(), descricao: desc.value.trim(), permissoes: cx.marcadas() }); S.permPerfis = await db.permPerfis(); fecharSheet(); toast('Perfil salvo'); montarBarra(); rotear(); }
+        try { await db.salvarPermPerfil({ id: t.id, nome: nome.value.trim(), descricao: desc.value.trim(), permissoes: cx.marcadas(), escopo }); S.permPerfis = await db.permPerfis(); fecharSheet(); toast('Salvo'); montarBarra(); rotear(); }
         catch (e) { err.textContent = msg(e); ev.target.disabled = false; }
       } }),
       el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
@@ -2450,20 +2665,25 @@ function editarArea(a) {
 
 /* ============================================================ meu perfil */
 async function telaPerfil(app) {
-  const p = S.eu;
-  const nome = el('input', { type: 'text', maxlength: '60', value: p.nome }), pat = el('select', {}, PATENTES.map(x => opt(x, x, x === p.patente)));
-  const pass = el('input', { type: 'text', maxlength: '12', value: p.passaporte }), dc = el('input', { type: 'text', maxlength: '20', inputmode: 'numeric', value: p.discord_id || '' });
+  const p = S.eu, unida = !!p.ro_id;
+  const nome = el('input', { type: 'text', maxlength: '60', value: p.nome, disabled: unida }), pat = el('select', { disabled: unida }, PATENTES.map(x => opt(x, x, x === p.patente)));
+  const pass = el('input', { type: 'text', maxlength: '12', value: p.passaporte, disabled: unida }), dc = el('input', { type: 'text', maxlength: '20', inputmode: 'numeric', value: p.discord_id || '' });
   const s1 = el('input', { type: 'password', autocomplete: 'new-password' }), err = el('div', { class: 'err' }), err2 = el('div', { class: 'err' });
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: papelTexto() }), el('h1', { text: 'Meu perfil' }))),
     el('div', { class: 'narrow stack', style: { margin: '0', maxWidth: '640px' } },
-      el('div', { class: 'panel stack' }, el('div', { class: 'grid2' }, campo('Nome no jogo', nome), campo('Patente', pat), campo('Passaporte', pass), campo('ID do Discord', dc, AJUDA_DISCORD)), err,
+      el('div', { class: 'panel stack' }, el('div', { class: 'grid2' }, campo('Nome no jogo', nome), campo('Patente', pat), campo('Passaporte', pass), campo('ID do Discord', dc, AJUDA_DISCORD)),
+        unida ? el('p', { class: 'small muted' }, 'Nome, patente e passaporte vêm do seu cadastro da Plataforma. Foi promovido? ',
+          el('button', { class: 'lnk', type: 'button', text: 'Atualizar cadastro', onclick: () => editarCadastro(async () => { S.eu = await db.meuPerfil(); await carregarTudo(); montarBarra(); rotear(); }) }), '.') : null,
+        err,
         el('div', {}, el('button', { class: 'btn', type: 'button', text: 'Salvar perfil', onclick: async () => {
           err.textContent = ''; const d = dc.value.replace(/\D/g, '');
           if (d && !/^[0-9]{17,20}$/.test(d)) return (err.textContent = 'O ID do Discord tem de 17 a 20 números.');
-          try { S.eu = await db.atualizarPerfil(p.id, { nome: nome.value.trim(), patente: pat.value, passaporte: pass.value.trim(), discord_id: d || null }); S.perfis = await db.perfis(); montarBarra(); toast('Perfil salvo'); } catch (e) { err.textContent = msg(e); }
+          try { S.eu = await db.atualizarPerfil(p.id, unida ? { discord_id: d || null } : { nome: nome.value.trim(), patente: pat.value, passaporte: pass.value.trim(), discord_id: d || null }); S.perfis = await db.perfis(); montarBarra(); toast('Perfil salvo'); } catch (e) { err.textContent = msg(e); }
         } }))),
-      el('div', { class: 'panel stack' }, el('h3', { text: 'Trocar senha' }), campo('Nova senha', s1, 'Mínimo 6 caracteres.'), err2,
-        el('div', {}, el('button', { class: 'btn ghost', type: 'button', text: 'Trocar senha', onclick: async () => { err2.textContent = ''; if (s1.value.length < 6) return (err2.textContent = 'A senha precisa ter pelo menos 6 caracteres.'); try { await db.trocarSenha(s1.value); s1.value = ''; toast('Senha alterada'); } catch (e) { err2.textContent = msg(e); } } })))));
+      unida ? el('div', { class: 'panel stack' }, el('h3', { text: 'Senha' }),
+          el('p', { class: 'small muted', text: 'Você entra com o passaporte e a senha da Plataforma BPE, na página inicial. Esqueceu a senha? Peça a outro coordenador para redefinir, em Pessoas.' }))
+        : el('div', { class: 'panel stack' }, el('h3', { text: 'Trocar senha (conta antiga)' }), campo('Nova senha', s1, 'Mínimo 6 caracteres.'), err2,
+          el('div', {}, el('button', { class: 'btn ghost', type: 'button', text: 'Trocar senha', onclick: async () => { err2.textContent = ''; if (s1.value.length < 6) return (err2.textContent = 'A senha precisa ter pelo menos 6 caracteres.'); try { await db.trocarSenha(s1.value); s1.value = ''; toast('Senha alterada'); } catch (e) { err2.textContent = msg(e); } } })))));
 }
 
 iniciar();

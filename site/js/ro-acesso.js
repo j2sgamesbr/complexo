@@ -61,7 +61,7 @@ function liberar(u) {
     const s = document.createElement('span'); s.id = 'ro-eu';
     s.innerHTML = '👤 <b></b> <a title="Sair da Plataforma BPE neste aparelho. Para entrar de novo, use passaporte e senha.">sair</a>';
     s.querySelector('b').textContent = `${u.patente} ${u.nome}`;
-    s.querySelector('a').addEventListener('click', () => { const v = ler() || {}; gravar({ patente: v.patente, nome: v.nome, passaporte: v.passaporte }); location.href = 'index.html'; }); // sai, mas deixa os dados preenchidos para a próxima entrada
+    s.querySelector('a').addEventListener('click', async () => { const v = ler() || {}; gravar({ patente: v.patente, nome: v.nome, passaporte: v.passaporte }); await db.sair().catch(() => {}); location.href = 'index.html'; }); // sai da conta toda (também da equipe), mas deixa os dados preenchidos para a próxima entrada
     h.insertBefore(s, document.getElementById('btnNovo'));
   }
 }

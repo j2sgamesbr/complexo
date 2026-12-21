@@ -5,10 +5,10 @@ Desenvolvido por **Marreta | @J2Sgames** · Discord: **@J2Sgames** · [Kick](htt
 Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 
 **O que funciona:**
-- **Página inicial:** o brasão à esquerda ("Batalhão de Polícia Estadual" e, embaixo, "Bahamas - Complexo") e, à direita, as boas-vindas, o **acesso da Plataforma BPE** e o menu: BPE, BPE Central, Cursos, Gerador de R.O. e Eventos. O acesso do policial é uma tela só, com as abas **Entrar** (passaporte e senha) e **Criar cadastro**; Cursos continua com o login da equipe, como antes.
+- **Página inicial:** o brasão à esquerda ("Batalhão de Polícia Estadual" e, embaixo, "Bahamas - Complexo") e, à direita, as boas-vindas, o **acesso da Plataforma BPE** e o menu: BPE, BPE Central, Painel da equipe, Gerador de R.O. e Eventos. **Uma conta só para todos:** as abas **Entrar** (passaporte e senha) e **Criar cadastro**. Quem tem cargo vê o Painel da equipe depois de entrar.
 - **BPE Central:** o conteúdo da categoria "💻 BPE - Central" do Discord (mapa, procedimentos, manuais, ação fechada, ação de rua, viaturas e fardamento), copiado pelo bot a cada edição. Busca nos tópicos, botão Copiar nos anúncios e, para a Coordenação Geral, a escolha do que aparece para os policiais.
 - **Eventos:** o policial registra cada R.O. pelo número do tablet; a equipe confere, valida ou recusa, vê o ranking e exporta a planilha. Vale também para quem não está no Discord do BPE.
-- **Equipe:** login com funções (Coordenação Geral, Supervisor, Instrutor e Estagiário), por área (Cursos, Academy). Tema claro, escuro ou automático.
+- **Pessoas e cargos:** todo cadastro novo é policial; a Coordenação Geral dá cargos na tela **Pessoas** (Coordenação Geral, cargos da plataforma e o perfil em cada área de cursos). A **Equipe** de cada área de cursos continua na tela Equipe. Tema claro, escuro ou automático.
 - **Agenda:** programação de turmas com detecção de choque de horário. Anúncio para o Discord com modelos editáveis, prévia e postagem pelo webhook. Lembretes automáticos 30 e 10 minutos antes.
 - **Inscrição:** link público, lista de inscritos em tempo real.
 - **Aula:** presença, liberação do conteúdo e da avaliação teórica (embaralhada por aluno, corrigida no servidor), avaliação prática (checklist ou repetição), nova tentativa, resultado no Discord.
@@ -43,7 +43,8 @@ supabase/                arquivos do banco, em ordem
    8. `supabase/08_acesso.sql`: acesso único da Plataforma BPE na página inicial (`plat_entrar` e `plat_criar`).
    9. `supabase/09_central.sql`: BPE Central, a cópia do Discord enviada pelo bot (`central_conteudo` para o site e `central_sincronizar` para o bot). No final do arquivo está o comando que grava o **hash** do token do bot.
    10. `supabase/10_central_visibilidade.sql`: a Coordenação Geral escolhe o que aparece na BPE Central (`central_ocultos`, `central_gestao`).
-   11. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
+   11. `supabase/11_pessoas.sql`: conta única (cadastro do policial + conta de login ligadas por `perfis.ro_id`), cargos da plataforma (`perfis_permissao.escopo = 'PLATAFORMA'`, `perfis.cargo_id`) e as funções da tela Pessoas.
+   12. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
    Todos podem ser rodados de novo sem perder dados. Ao rodar de novo, mantenha a ordem.
 3. **Authentication → Sign In / Providers → Email**:
@@ -61,15 +62,15 @@ O repositório é `https://github.com/j2sgamesbr/complexo`, na pasta `D:\ClaudeW
 - `site/config.js` já tem a URL e a chave pública (`sb_publishable_...`). Com a chave vazia, o site roda em **modo demonstração**, com dados de exemplo que ficam só no navegador.
 - O site carrega o supabase-js `@2`, a versão 2 mais recente. Não fixe uma versão antiga, porque a chave `sb_publishable_` precisa de versão recente, principalmente no tempo real.
 - Para atualizar: `git add . && git commit -m "atualização" && git push`.
-- Endereços: **https://j2sgamesbr.github.io/complexo/** (página inicial). Login da equipe: **…/complexo/#/entrar**. Eventos: **…/complexo/#/evento**. BPE Central: **…/complexo/#/central**. O Gerador de R.O. fica em **https://j2sgamesbr.github.io/complexo/ro.html**.
+- Endereços: **https://j2sgamesbr.github.io/complexo/** (página inicial). Painel da equipe: **…/complexo/#/painel** (pede o passaporte e a senha). Login antigo da equipe, só para unir a conta: **…/complexo/#/entrar?antiga=1**. Eventos: **…/complexo/#/evento**. BPE Central: **…/complexo/#/central**. O Gerador de R.O. fica em **https://j2sgamesbr.github.io/complexo/ro.html**.
 - No Supabase, **Authentication → URL Configuration → Site URL** deve ser `https://j2sgamesbr.github.io/complexo/`.
 
 ## 3. Primeiro acesso
 
-1. Abra o site e clique em **Solicitar acesso à plataforma**. **O primeiro cadastro vira Coordenação Geral automaticamente**: faça o seu antes de divulgar o link.
+1. Num banco novo: crie a conta da Coordenação pelo Supabase (o primeiro login criado vira Coordenação Geral), entre pelo login antigo (`#/entrar?antiga=1`) e una a conta ao seu cadastro de policial pelo aviso do painel. Depois disso, todos entram só pela página inicial.
 2. Em **Configurações**, cole o **webhook do canal de anúncios** de cada área e clique em **Enviar mensagem de teste**. Para criar o webhook no Discord: Configurações do canal → Integrações → Webhooks → Novo webhook → Copiar URL.
    - O ID do cargo é opcional. É o cargo marcado com `{cargo}` nos anúncios e nos lembretes.
-3. Divulgue o site para a equipe. Cada pessoa solicita acesso, e você aprova em **Equipe**, escolhendo a função em cada área.
+3. Divulgue o site. Cada pessoa cria o cadastro na página inicial e entra como policial. Em **Pessoas** você dá o cargo (ou inclui numa área de cursos); em **Equipe**, quem monta a equipe de cada área escolhe o perfil das pessoas.
 
 ## Como funciona a aula
 
@@ -107,7 +108,7 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
 |---|---|---|
 | BPE | Em construção | do policial |
 | BPE Central | `#/central`: mapa, procedimentos, manuais, ação fechada, ação de rua, viaturas e fardamento, copiados do Discord | do policial |
-| Cursos | O painel da equipe de instrução, como antes | da equipe (`#/entrar`) |
+| Painel da equipe | `#/painel`: Pessoas, cursos, gestão de eventos e da Central, conforme o cargo. Só aparece para quem tem cargo (ou antes de entrar) | o mesmo (conta única) |
 | Gerador de R.O. | `ro.html` | do policial |
 | Eventos | `#/evento`, área do policial | do policial |
 
@@ -123,13 +124,13 @@ O cadastro é o mesmo de antes (tabela `ro_usuarios`), então quem já usava o G
 
 **Eventos para o policial (`#/evento`).** Mostra regras, premiação, os próprios números e o ranking (se o evento permitir). O formulário pede número do R.O., data e hora da ocorrência, local, detidos, link do tópico com as fotos (opcional) e observação. O banco recusa: R.O. repetido no mesmo evento, ocorrência fora do período, evento que não está ativo ou fora do prazo, link que não seja `https://`. O policial pode apagar um registro seu enquanto ainda não foi conferido.
 
-**Eventos para a equipe: aba "Gerenciar eventos" (`#/evento/gerir`), dentro da área de Eventos e separada do painel de cursos.** Aparece para quem está logado na equipe e tem a permissão; quem não está logado entra pelo botão "Entrar como equipe" e volta direto para lá.
+**Eventos para a equipe: aba "Gerenciar eventos" (`#/evento/gerir`), dentro da área de Eventos e separada do painel de cursos.** Aparece para quem tem a permissão (cargo da plataforma ou perfil de área); quem não entrou é levado à página inicial e volta direto para lá.
 - `eventos.gerir`: cria, edita, ativa, encerra e exclui eventos. Situações: **Rascunho** (invisível para os policiais), **Ativo** e **Encerrado** (o ranking fica visível por 30 dias).
 - `eventos.validar`: confere cada registro (Validar, Recusar com motivo, Desfazer).
 - Ranking só com registros validados. Critério por evento: mais detidos (desempate: mais R.O.s) ou mais R.O.s (desempate: mais detidos); empate total: quem chegou primeiro.
 - Exporta a planilha (CSV) dos registros e do ranking para a conferência final.
 - **Gerar postagem:** texto para o Discord com prévia, no mesmo editor do anúncio dos cursos. Três modelos: lançamento, parcial do ranking e resultado final. Variáveis como `{evento}`, `{inicio_discord}`, `{fim_relativo}`, `{premiacao}`, `{regras}`, `{ranking}` (5 primeiros, só validados) e `{link}`. O texto editado fica guardado no navegador de quem editou; é copiar e colar no Discord da polícia.
-- A Coordenação Geral tem as duas permissões. Para outras pessoas, dê em **Perfis de permissão** ou no ajuste individual da Equipe.
+- A Coordenação Geral tem as duas permissões. Para outras pessoas, dê um cargo da plataforma em **Pessoas** (ex.: "Equipe de eventos"), ou use um perfil de área.
 
 ## Prévia do aluno
 
@@ -161,14 +162,26 @@ Mostra o curso do jeito que o aluno vai viver, usando as mesmas telas da página
 
 Clicar num aviso abre o item no editor. É a forma recomendada de revisar um curso novo antes da primeira turma.
 
+## Pessoas e cargos da plataforma (conta única)
+
+- **Uma conta só:** passaporte e senha, na página inicial. Todo cadastro novo é **policial**: BPE Central, Gerador de R.O. e Eventos.
+- **Pessoas** (menu Plataforma; só a Coordenação Geral e quem ela der um cargo com "Ver as pessoas"): todos os cadastros numa lista, com filtros (com cargo, policiais, bloqueados, contas antigas). A ficha de cada pessoa tem:
+  - **Acesso:** bloquear ou desbloquear (vale para a plataforma inteira) e **Redefinir senha**;
+  - **Cargo na plataforma** (só a Coordenação Geral): Policial, **Coordenação Geral** (pede confirmação) ou um cargo da plataforma;
+  - **Equipe de instrução:** o perfil em cada área de cursos (o mesmo da tela Equipe);
+  - **Unir** conta antiga e **Excluir** (Coordenação Geral).
+- **Cargos e perfis** (só a Coordenação Geral): os **cargos da plataforma** só têm permissões da plataforma (pessoas, BPE Central, eventos, Gerador de R.O.) e valem em tudo. Vêm dois prontos: **Supervisão da plataforma** e **Equipe de eventos**. Os **perfis da equipe de instrução** valem numa área de cursos.
+- **Contas antigas da equipe** (usuário e senha): continuam entrando por `#/entrar?antiga=1` até serem unidas ao cadastro de policial. O painel mostra o aviso "Una a sua conta" (a pessoa informa passaporte e senha da Plataforma), ou a Coordenação une em Pessoas. Unida, a conta mantém cargo, áreas e histórico de aulas, e a pessoa passa a entrar só com passaporte e senha.
+- Quem cria o cadastro depois da mudança e ainda não entrou não pode receber cargo até entrar uma vez (é no primeiro acesso que a conta de login é criada).
+
 ## Quem pode o quê: perfis de permissão
 
 O que cada pessoa pode fazer vem do **perfil de permissão** que ela tem em cada área (Cursos, Academy). A **Coordenação Geral** tem todas as permissões, sempre.
 
-- **Perfis de permissão** (menu Gestão, só a Coordenação Geral): cada perfil é um pacote de permissões. Já vêm três prontos, que podem ser editados: **Supervisor**, **Instrutor** e **Estagiário**. Você pode criar outros (ex.: "Instrutor sênior", "Monitor"), duplicar e excluir os que não estão em uso. Mudar um perfil vale na hora para todos que o usam.
+- **Cargos e perfis** (menu Plataforma, só a Coordenação Geral), seção "Perfis da equipe de instrução": cada perfil é um pacote de permissões. Já vêm três prontos, que podem ser editados: **Supervisor**, **Instrutor** e **Estagiário**. Você pode criar outros (ex.: "Instrutor sênior", "Monitor"), duplicar e excluir os que não estão em uso. Mudar um perfil vale na hora para todos que o usam.
 - **Equipe**: em cada área, escolha o perfil da pessoa. O botão **⚙** dá ou tira permissões **só daquela pessoa, naquela área**, sem mexer no perfil. Pessoas com ajustes aparecem como "⚙ ajustado".
 - Quem tem **Montar a equipe da área** (o Supervisor, por padrão) só atribui perfis e permissões que ele próprio tem, e não nomeia outros gestores de equipe nem mexe na Coordenação.
-- **Excluir pessoa** (só a Coordenação Geral): apaga o login e as funções. Quem já deu aula não pode ser excluído, para não perder o histórico: nesse caso, use **Bloquear**.
+- **Excluir pessoa** (só a Coordenação Geral, na Equipe ou em Pessoas): apaga o cadastro, a conta e as funções. Quem já deu aula não pode ser excluído, para não perder o histórico: nesse caso, use **Bloquear**.
 
 | Permissão | O que libera | Supervisor | Instrutor | Estagiário |
 |---|---|:-:|:-:|:-:|

@@ -13,7 +13,7 @@
 -- =====================================================================
 
 -- ------------------------------------------------- permissões novas
--- (o 05 também foi atualizado com estas duas chaves; mantenha os dois iguais)
+-- (o 05 e o 11 têm a mesma lista; mantenha os três iguais)
 create or replace function public.catalogo_permissoes() returns text[]
 language sql immutable as $$
   select array[
@@ -21,7 +21,8 @@ language sql immutable as $$
     'conteudo.ver', 'cursos.editar', 'anuncios.gerir', 'relatorios.area', 'equipe.gerir', 'equipe.aprovar',
     'ro.ver', 'ro.gerir',
     'eventos.validar',     -- ver os registros dos eventos e validar ou recusar
-    'eventos.gerir'        -- criar, editar, ativar e encerrar eventos (inclui validar)
+    'eventos.gerir',       -- criar, editar, ativar e encerrar eventos (inclui validar)
+    'pessoas.ver', 'pessoas.gerir', 'central.gerir' -- 11_pessoas.sql
   ]::text[];
 $$;
 

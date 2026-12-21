@@ -30,7 +30,10 @@ language sql immutable as $$
     'ro.ver',              -- ver o controle do Gerador de R.O.
     'ro.gerir',            -- bloquear, redefinir senha e excluir cadastros do Gerador de R.O.
     'eventos.validar',     -- ver os registros dos eventos e validar ou recusar (07_eventos.sql)
-    'eventos.gerir'        -- criar, editar, ativar e encerrar eventos (07_eventos.sql)
+    'eventos.gerir',       -- criar, editar, ativar e encerrar eventos (07_eventos.sql)
+    'pessoas.ver',         -- ver a lista de pessoas da plataforma (11_pessoas.sql)
+    'pessoas.gerir',       -- bloquear, desbloquear e redefinir a senha de policiais (11_pessoas.sql)
+    'central.gerir'        -- escolher o que aparece na BPE Central (11_pessoas.sql)
   ]::text[];
 $$;
 

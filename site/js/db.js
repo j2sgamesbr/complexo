@@ -4,6 +4,10 @@ export const DEMO = !CFG.SUPABASE_ANON_KEY;
 const CONTEUDO = DEMO ? (await import('./conteudo-demo.js?v=dev')).default : null;
 const DOMINIO = '@bpe.local'; // usuário sem e-mail vira usuario@bpe.local
 
+// senha da conta de login do Supabase = senha da Plataforma + este sufixo (o mesmo de senha_auth() no 11_pessoas.sql).
+// O Supabase pede pelo menos 6 caracteres, e a senha da Plataforma pode ter 4.
+const SUFIXO_AUTH = 'Bpe#2026';
+const senhaAuth = (s) => (String(s).length > 64 ? String(s) : String(s) + SUFIXO_AUTH);
 export const emailDe = (login) => (login.includes('@') ? login.trim().toLowerCase() : login.trim().toLowerCase() + DOMINIO);
 
 function erro(e) {
@@ -15,6 +19,7 @@ function erro(e) {
   if (/Email not confirmed/i.test(m)) return new Error('Cadastro ainda não confirmado. Peça à coordenação para desativar a confirmação por e-mail no Supabase.');
   if (/row-level security|permission denied|violates row-level/i.test(m)) return new Error('Você não tem permissão para fazer isso.');
   if (/perfis_permissao_nome_key/i.test(m)) return new Error('Já existe um perfil de permissão com esse nome.');
+  if (/perfis_cargo_id_fkey/i.test(m)) return new Error('Este cargo está em uso. Troque o cargo dessas pessoas em Pessoas antes de excluir.');
   if (/membros_perfil_permissao_id_fkey/i.test(m)) return new Error('Este perfil está em uso por alguém da equipe. Troque o perfil dessas pessoas antes de excluir.');
   return new Error(m.replace(/^.*?ERROR:\s*/, ''));
 }
@@ -47,6 +52,26 @@ function supabaseDB() {
   });
   const c = async () => { await pronto; return sb; };
   const uid = async () => (await (await c()).auth.getSession()).data.session?.user?.id || null;
+  // depois que o passaporte e a senha conferem: entra também na conta de login (a que a equipe usa).
+  // Cadastro sem conta ainda: cria (o banco liga as duas pela chave do cadastro).
+  const contaEquipe = async (r, senha) => {
+    if (!r || !r.email) return;
+    const s = await c(), pw = senhaAuth(senha);
+    const atual = (await s.auth.getSession()).data.session;
+    if (atual && String(atual.user.email || '').toLowerCase() !== String(r.email).toLowerCase()) await s.auth.signOut();
+    else if (atual) return;
+    if (r.conta_nova) {
+      const x = await s.auth.signUp({ email: r.email, password: pw, options: { data: { ro_chave: r.chave } } });
+      if (!x.error && x.data.session) return;
+      if (x.error && !/already registered/i.test(x.error.message || '')) throw erro(x.error);
+    }
+    ok(await s.auth.signInWithPassword({ email: r.email, password: pw }));
+  };
+  const comConta = async (r, senha) => {
+    if (r && r.erro) throw Object.assign(new Error(r.erro), r);
+    try { await contaEquipe(r, senha); } catch (e) { console.warn('Plataforma BPE: não foi possível entrar na conta da equipe.', e); r.aviso_conta = String(e.message || e); }
+    return r;
+  };
 
   return {
     demo: false,
@@ -84,7 +109,7 @@ function supabaseDB() {
     async salvarPermPerfil(t) {
       const s = await c(), d = { nome: t.nome, descricao: t.descricao || '', permissoes: t.permissoes || [] };
       if (t.id) return ok(await s.from('perfis_permissao').update(d).eq('id', t.id).select().single());
-      return ok(await s.from('perfis_permissao').insert(d).select().single());
+      return ok(await s.from('perfis_permissao').insert({ ...d, escopo: t.escopo === 'PLATAFORMA' ? 'PLATAFORMA' : 'AREA' }).select().single());
     },
     async excluirPermPerfil(id) { return ok(await (await c()).from('perfis_permissao').delete().eq('id', id)); },
 
@@ -161,8 +186,18 @@ function supabaseDB() {
     // ---- etapa 4: gerador de R.O.
     async roEntrar(d) { const r = ok(await (await c()).rpc('ro_entrar', { p_patente: d.patente, p_nome: d.nome, p_passaporte: d.passaporte, p_senha: d.senha })); if (r && r.erro) throw new Error(r.erro); return r; },
     // acesso da Plataforma BPE (08_acesso.sql): entrar só com passaporte e senha; criar só passaporte novo
-    async platEntrar(d) { const r = ok(await (await c()).rpc('plat_entrar', { p_passaporte: d.passaporte, p_senha: d.senha })); if (r && r.erro) throw Object.assign(new Error(r.erro), r); return r; },
-    async platCriar(d) { const r = ok(await (await c()).rpc('plat_criar', { p_patente: d.patente, p_nome: d.nome, p_passaporte: d.passaporte, p_senha: d.senha })); if (r && r.erro) throw Object.assign(new Error(r.erro), r); return r; },
+    // a conta da equipe vem junto (11_pessoas.sql): uma conta só, passaporte e senha
+    async platEntrar(d) { return comConta(ok(await (await c()).rpc('plat_entrar', { p_passaporte: d.passaporte, p_senha: d.senha })), d.senha); },
+    async platCriar(d) { return comConta(ok(await (await c()).rpc('plat_criar', { p_patente: d.patente, p_nome: d.nome, p_passaporte: d.passaporte, p_senha: d.senha })), d.senha); },
+    // conta antiga da equipe (logada com usuário e senha) se une ao cadastro de policial
+    async unirMinhaConta(d) { const r = ok(await (await c()).rpc('minha_conta_unir', { p_passaporte: d.passaporte, p_senha: d.senha })); if (r && r.erro) throw Object.assign(new Error(r.erro), r); return r; },
+    // ---- Pessoas (11_pessoas.sql)
+    async pessoas() { return ok(await (await c()).rpc('pessoas_lista')) || []; },
+    async pessoaSituacao(perfilId, roId, status) { return ok(await (await c()).rpc('pessoa_situacao', { p_perfil: perfilId || null, p_ro: roId || null, p_status: status })); },
+    async pessoaRedefinirSenha(roId) { return ok(await (await c()).rpc('pessoa_redefinir_senha', { p_ro: roId })); },
+    async pessoaExcluir(perfilId, roId) { return ok(await (await c()).rpc('pessoa_excluir', { p_perfil: perfilId || null, p_ro: roId || null })); },
+    async pessoaUnir(perfilId, roId) { return ok(await (await c()).rpc('pessoa_unir', { p_perfil: perfilId, p_ro: roId })); },
+    async definirCargo(perfilId, coordenador, cargoId) { return ok(await (await c()).from('perfis').update({ coordenador: !!coordenador, cargo_id: coordenador ? null : (cargoId || null) }).eq('id', perfilId).select().single()); },
     async roAcesso(chave) { return ok(await (await c()).rpc('ro_acesso', { p_chave: chave })); },
     async roUso(chave, tipo, detalhe) { return ok(await (await c()).rpc('ro_uso', { p_chave: chave, p_tipo: tipo, p_detalhe: detalhe || '' })); },
     async roUsuarios() { return ok(await (await c()).from('ro_usuarios').select(RO_COLS).order('ultimo_acesso', { ascending: false, nullsFirst: false })); },
@@ -220,7 +255,7 @@ function centralDemo() {
 }
 
 function demoDB() {
-  const CHAVE = 'bpe_demo_v2';
+  const CHAVE = 'bpe_demo_v3'; // v3: conta única (perfis ligados ao cadastro do policial, cargos da plataforma)
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id' + Math.random().toString(36).slice(2) + Date.now().toString(36));
   const agora = () => new Date().toISOString();
   const h = (dias, hora, min = 0) => { const d = new Date(); d.setDate(d.getDate() + dias); d.setHours(hora, min, 0, 0); return d.toISOString(); };
@@ -237,7 +272,7 @@ function demoDB() {
       { id: P.inst2, usuario: 'santiago', nome: 'Mateus Santiago', patente: 'Capitão', passaporte: '13343', discord_id: '', coordenador: false, status: 'ATIVO' },
       { id: P.est, usuario: 'scott', nome: 'John Scott', patente: 'Soldado', passaporte: '11252', discord_id: '', coordenador: false, status: 'ATIVO' },
       { id: P.pend, usuario: 'dalton', nome: 'Hank Dalton', patente: 'Recruta', passaporte: '3274', discord_id: '', coordenador: false, status: 'PENDENTE' },
-    ].map(p => ({ ...p, criado_em: agora(), ultimo_acesso: null }));
+    ].map(p => ({ ...p, ro_id: null, cargo_id: null, criado_em: agora(), ultimo_acesso: null }));
     const t = (curso, dia, hora, inst, local, vagas, aux = null, extra = {}) => {
       const inicio = h(dia, hora); return { id: uuid(), curso_id: curso, inicio, fim: mais(inicio, 60), instrutor_id: inst, auxiliar_id: aux, local, vagas, status: 'AGENDADA', token: uuid(), observacoes: '', anuncio: '', anunciado_em: null, lembrete30_em: null, lembrete10_em: null, criado_por: inst, criado_em: agora(), ...extra };
     };
@@ -308,8 +343,9 @@ function demoDB() {
 
     // gerador de R.O.
     const ro_usuarios = [], ro_usos = [];
-    [['Cabo', 'Marreta', '11323'], ['Soldado', 'Lucas Prado', '1187'], ['Cabo', 'Rafa Dutra', '3310'], ['2º Sargento', 'Juliana Bloom', '2201'], ['Recruta', 'Gui Faria', '6105']].forEach(([patente, nome, passaporte], k) => {
-      const u = { id: uuid(), chave: uuid(), passaporte, nome, patente, status: k === 4 ? 'BLOQUEADO' : 'ATIVO', criado_em: h(-40 + k * 6, 14), ultimo_acesso: null, acessos: 0, copias: 0 }; ro_usuarios.push(u);
+    [['Cabo', 'Marreta', '11323'], ['Soldado', 'Lucas Prado', '1187'], ['Cabo', 'Rafa Dutra', '3310'], ['2º Sargento', 'Juliana Bloom', '2201'], ['Recruta', 'Gui Faria', '6105'], ['Cabo', 'Daniel Greco', '10619']].forEach(([patente, nome, passaporte], k) => {
+      const u = { id: uuid(), chave: uuid(), passaporte, nome, patente, status: k === 4 ? 'BLOQUEADO' : 'ATIVO', criado_em: h(-40 + k * 6, 14), ultimo_acesso: null, acessos: 0, copias: 0, reentrada_liberada: false }; ro_usuarios.push(u);
+      const pf = perfis.find(p => p.passaporte === passaporte && ['marreta', 'bloom'].includes(p.usuario)); if (pf) pf.ro_id = u.id; // contas já unidas
       const usos = Math.floor(4 + rnd() * 30);
       for (let j = 0; j < usos; j++) { const quando = h(-Math.floor(rnd() * 30), 10 + Math.floor(rnd() * 12), Math.floor(rnd() * 60)); const tipo = j % 3 === 0 ? 'ACESSO' : rnd() < 0.8 ? 'RELATORIO' : 'MENSAGEM'; ro_usos.push({ id: ro_usos.length + 1, usuario_id: u.id, quando, tipo, detalhe: tipo === 'RELATORIO' ? ['10-31', '10-34', 'Roubo de Veículo', 'Disparos', 'Corrida Ilegal'][j % 5] : '' }); if (tipo === 'ACESSO') u.acessos++; else u.copias++; if (!u.ultimo_acesso || quando > u.ultimo_acesso) u.ultimo_acesso = quando; }
     });
@@ -338,7 +374,30 @@ function demoDB() {
   window.__bpeImagemDemo = (u) => (D.imagens || {})[String(u).slice(9)] || '';
   const espera = (v) => new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(v === undefined ? null : v))), 120));
   const falha = (m) => new Promise((_, rej) => setTimeout(() => rej(new Error(m)), 120));
-  const eu = () => D.perfis.find(p => p.id === D.eu && p.status === 'ATIVO');
+  const ativo = () => D.perfis.find(p => p.id === D.eu && p.status === 'ATIVO');
+  // "da equipe": ativo e com algum cargo (o policial sem cargo tem conta, mas não lê nada da equipe)
+  const eu = () => { const p = ativo(); return p && (p.coordenador || p.cargo_id || D.membros.some(m => m.perfil_id === p.id)) ? p : null; };
+  const tem = (perm) => { const p = eu(); if (!p) return false; if (p.coordenador) return true;
+    const ids = [p.cargo_id, ...D.membros.filter(m => m.perfil_id === p.id).map(m => m.perfil_permissao_id || m.funcao)];
+    return ids.some(id => ((tplsDemo().find(t => t.id === id) || {}).permissoes || []).includes(perm)); };
+  const unirDemo = (pid, rid) => {
+    const p = D.perfis.find(x => x.id === pid), u = D.ro_usuarios.find(x => x.id === rid);
+    if (!p) throw new Error('Conta da equipe não encontrada.'); if (!u) throw new Error('Cadastro de policial não encontrado.');
+    if (p.ro_id === u.id) return; if (p.ro_id) throw new Error('Esta conta já está unida a outro cadastro de policial.');
+    const dup = D.perfis.find(x => x.ro_id === u.id);
+    if (dup) {
+      if (dup.coordenador || dup.cargo_id || D.membros.some(m => m.perfil_id === dup.id) || D.turmas.some(t => t.instrutor_id === dup.id || t.auxiliar_id === dup.id)) throw new Error(`O cadastro de ${u.patente} ${u.nome} já está ligado a outra conta com cargo ou aulas. Tire os cargos dela antes de unir.`);
+      D.perfis = D.perfis.filter(x => x.id !== dup.id); if (D.eu === dup.id) D.eu = p.id;
+    }
+    Object.assign(p, { ro_id: u.id, nome: u.nome, patente: u.patente, passaporte: u.passaporte, status: u.status === 'ATIVO' && p.status !== 'BLOQUEADO' ? 'ATIVO' : 'BLOQUEADO' });
+  };
+  // pessoa com cadastro de policial: liga (ou cria) a conta e entra nela, como o login de verdade
+  const ligarConta = (r) => {
+    const u = D.ro_usuarios.find(x => x.chave === r.chave); if (!u) return r;
+    let p = D.perfis.find(x => x.ro_id === u.id);
+    if (!p) { p = { id: uuid(), usuario: 'pol-' + u.passaporte.toLowerCase(), nome: u.nome, patente: u.patente, passaporte: u.passaporte, discord_id: '', coordenador: false, cargo_id: null, ro_id: u.id, status: u.status === 'ATIVO' ? 'ATIVO' : 'BLOQUEADO', criado_em: agora(), ultimo_acesso: null }; D.perfis.push(p); }
+    Object.assign(p, { nome: u.nome, patente: u.patente, passaporte: u.passaporte, ultimo_acesso: agora() }); D.eu = p.id; gravar(); return r;
+  };
   const funcao = (area) => { const m = D.membros.find(m => m.perfil_id === D.eu && m.area_id === area); return eu() && m ? m.funcao : null; };
   const coord = () => !!(eu() && eu().coordenador);
   const gere = (area) => coord() || funcao(area) === 'SUPERVISOR';
@@ -350,7 +409,10 @@ function demoDB() {
       permissoes: ['agenda.ver', 'turmas.programar', 'turmas.gerir_area', 'aula.conduzir', 'anuncios.postar', 'conteudo.ver', 'cursos.editar', 'anuncios.gerir', 'relatorios.area', 'equipe.gerir', 'equipe.aprovar', 'ro.ver'] },
     { id: 'INSTRUTOR', codigo: 'INSTRUTOR', nome: 'Instrutor', descricao: 'Programa e conduz as próprias turmas; vê o material e as avaliações.', ordem: 2, permissoes: ['agenda.ver', 'turmas.programar', 'aula.conduzir', 'anuncios.postar', 'conteudo.ver'] },
     { id: 'ESTAGIARIO', codigo: 'ESTAGIARIO', nome: 'Estagiário', descricao: 'Acompanha a agenda e ajuda nas turmas em que é auxiliar.', ordem: 3, permissoes: ['agenda.ver', 'aula.conduzir', 'anuncios.postar', 'conteudo.ver'] },
-  ];
+    { id: 'PLAT_SUPERVISAO', codigo: 'PLAT_SUPERVISAO', escopo: 'PLATAFORMA', nome: 'Supervisão da plataforma', descricao: 'Cuida dos acessos dos policiais, dos eventos, da BPE Central e do Gerador de R.O.', ordem: 11, permissoes: ['pessoas.ver', 'pessoas.gerir', 'central.gerir', 'eventos.validar', 'eventos.gerir', 'ro.ver', 'ro.gerir'] },
+    { id: 'PLAT_EVENTOS', codigo: 'PLAT_EVENTOS', escopo: 'PLATAFORMA', nome: 'Equipe de eventos', descricao: 'Confere os registros dos eventos.', ordem: 12, permissoes: ['eventos.validar'] },
+  ].map(t => ({ escopo: 'AREA', ...t }));
+  const PLAT = ['pessoas.ver', 'pessoas.gerir', 'central.gerir', 'eventos.validar', 'eventos.gerir', 'ro.ver', 'ro.gerir'];
   const tplsDemo = () => (D.perm_perfis = D.perm_perfis || JSON.parse(JSON.stringify(TPL_PADRAO)));
   const conduz = (t) => !!t && (gere(areaCurso(t.curso_id)) || (!!eu() && (t.instrutor_id === D.eu || (t.auxiliar_id && t.auxiliar_id === D.eu))));
   const turmaDe = (id) => D.turmas.find(x => x.id === id);
@@ -383,7 +445,7 @@ function demoDB() {
   };
   // eventos (demonstração): um evento ativo em Bahamas, com registros de exemplo
   const evPrazo = (e) => new Date(e.fim).getTime() + (e.prazo_horas || 0) * 3600000;
-  const evEquipe = () => coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR');
+  const evEquipe = () => tem('eventos.validar') || tem('eventos.gerir');
   const evUsuario = (chave) => { const u = D.ro_usuarios.find(x => x.chave === chave); if (!u) throw new Error('Sua sessão expirou. Entre de novo com seu passaporte e senha.'); if (u.status === 'BLOQUEADO') throw new Error('Seu acesso está bloqueado. Fale com a Coordenação do BPE.'); return u; };
   const evRanking = (e) => {
     const g = {}; D.evento_registros.filter(r => r.evento_id === e.id && r.status === 'VALIDADO').sort((a, b) => a.criado_em.localeCompare(b.criado_em))
@@ -428,10 +490,13 @@ function demoDB() {
     marcarAcesso: () => op(() => { const p = D.perfis.find(p => p.id === D.eu); if (p) p.ultimo_acesso = agora(); }),
     perfis: () => op(() => (eu() ? D.perfis : D.perfis.filter(p => p.id === D.eu))),
     atualizarPerfil: (id, patch) => op(() => {
-      const p = D.perfis.find(x => x.id === id); exige(p && (id === D.eu || coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')));
-      const novo = { ...patch }; if (!coord()) { delete novo.coordenador; if (!D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')) delete novo.status; }
+      const p = D.perfis.find(x => x.id === id); exige(p && (id === D.eu || coord() || tem('equipe.aprovar') || tem('pessoas.gerir')));
+      const novo = { ...patch }; delete novo.ro_id;
+      if (!coord()) { delete novo.coordenador; delete novo.cargo_id; if (!(tem('equipe.aprovar') || tem('pessoas.gerir')) || p.coordenador || id === D.eu) delete novo.status; }
+      if (p.ro_id) { delete novo.nome; delete novo.patente; delete novo.passaporte; } // vêm do cadastro da Plataforma
       Object.assign(p, novo); return p;
     }),
+
     areas: () => op(() => (eu() ? D.areas.slice().sort((a, b) => a.ordem - b.ordem) : [])),
     salvarArea: (a) => op(() => { exige(coord()); if (a.id) { Object.assign(D.areas.find(x => x.id === a.id), a); return a; } const n = { id: uuid(), descricao: '', cor: '#2a5aa8', ordem: D.areas.length + 1, ...a }; D.areas.push(n); return n; }),
     discordArea: (id) => op(() => (gere(id) ? D.areas_discord.find(x => x.area_id === id) || null : null)),
@@ -448,15 +513,18 @@ function demoDB() {
     salvarPermPerfil: (t) => op(() => {
       exige(coord()); const l = tplsDemo(); if (l.some(x => x.nome.toLowerCase() === String(t.nome).trim().toLowerCase() && x.id !== t.id)) throw new Error('Já existe um perfil de permissão com esse nome.');
       if (t.id) { const x = l.find(y => y.id === t.id); Object.assign(x, { nome: t.nome, descricao: t.descricao || '', permissoes: t.permissoes || [] }); return x; }
-      const n = { id: uuid(), codigo: null, nome: t.nome, descricao: t.descricao || '', permissoes: t.permissoes || [], ordem: 100 }; l.push(n); return n;
+      const esc = t.escopo === 'PLATAFORMA' ? 'PLATAFORMA' : 'AREA'; if (esc === 'PLATAFORMA' && (t.permissoes || []).some(k => !PLAT.includes(k))) throw new Error('Um cargo da plataforma só tem permissões da plataforma.');
+      const n = { id: uuid(), codigo: null, escopo: esc, nome: t.nome, descricao: t.descricao || '', permissoes: t.permissoes || [], ordem: 100 }; l.push(n); return n;
     }),
     excluirPermPerfil: (id) => op(() => {
       exige(coord()); const x = tplsDemo().find(y => y.id === id); exige(x && !x.codigo);
       if (D.membros.some(m => (m.perfil_permissao_id || m.funcao) === id)) throw new Error('Este perfil está em uso por alguém da equipe. Troque o perfil dessas pessoas antes de excluir.');
+      if (D.perfis.some(p => p.cargo_id === id)) throw new Error('Este cargo está em uso. Troque o cargo dessas pessoas em Pessoas antes de excluir.');
       D.perm_perfis = tplsDemo().filter(y => y.id !== id); return true;
     }),
     definirMembro: (pid, area, tpl, extras = [], removidas = []) => op(() => {
       const atual = D.membros.find(m => m.perfil_id === pid && m.area_id === area);
+      if (tpl && (tplsDemo().find(x => x.id === tpl) || {}).escopo === 'PLATAFORMA') throw new Error('Este é um cargo da plataforma. Na área, escolha um perfil da equipe de instrução.');
       const ehSup = (id) => (tplsDemo().find(x => x.id === id) || {}).permissoes?.includes('equipe.gerir');
       exige(coord() || (funcao(area) === 'SUPERVISOR' && pid !== D.eu && !ehSup(tpl) && !(extras || []).includes('equipe.gerir') && (!atual || !ehSup(atual.perfil_permissao_id || atual.funcao))));
       D.membros = D.membros.filter(m => !(m.perfil_id === pid && m.area_id === area));
@@ -570,12 +638,19 @@ function demoDB() {
     platEntrar: (d) => {
       let u = null; carregar(); u = D.ro_usuarios.find(x => x.passaporte === String(d.passaporte || '').trim().toUpperCase());
       if (!u) return falha('Este passaporte ainda não tem cadastro na Plataforma BPE. Use "Criar cadastro".');
-      return db.roEntrar({ ...d, patente: u.patente, nome: u.nome });
+      return db.roEntrar({ ...d, patente: u.patente, nome: u.nome }).then(r => { carregar(); return ligarConta(r); });
     },
     platCriar: (d) => {
       carregar(); const u = D.ro_usuarios.find(x => x.passaporte === String(d.passaporte || '').trim().toUpperCase());
       if (u && u.senha && !u.reentrada_liberada) return falha('Este passaporte já tem cadastro. Use "Entrar" com a sua senha. Esqueceu? Peça à Coordenação para redefinir.');
-      return db.roEntrar(d);
+      return db.roEntrar(d).then(r => { carregar(); return ligarConta(r); });
+    },
+    unirMinhaConta: (d) => {
+      carregar(); const me = D.perfis.find(p => p.id === D.eu);
+      if (!me || me.ro_id) return falha('Entre com o login antigo da equipe para unir a sua conta.');
+      const u = D.ro_usuarios.find(x => x.passaporte === String(d.passaporte || '').trim().toUpperCase());
+      if (!u) return falha('Este passaporte ainda não tem cadastro na Plataforma BPE. Crie o cadastro na página inicial e volte aqui.');
+      return db.roEntrar({ ...d, patente: u.patente, nome: u.nome }).then(r => { carregar(); unirDemo(me.id, u.id); gravar(); return r; });
     },
     roAcesso: (chave) => op(() => {
       const u = D.ro_usuarios.find(x => x.chave === chave); if (!u) throw new Error('Sua sessão expirou. Entre de novo com seu passaporte e senha.');
@@ -588,8 +663,45 @@ function demoDB() {
       const ult = D.ro_usos.filter(x => x.usuario_id === u.id && x.tipo !== 'ACESSO').pop(); if (ult && Date.now() - new Date(ult.quando).getTime() < 5000) return false;
       D.ro_usos.push({ id: D.ro_usos.length + 1, usuario_id: u.id, quando: agora(), tipo, detalhe: String(detalhe || '').slice(0, 120) }); u.copias++; u.ultimo_acesso = agora(); return true;
     }),
-    roUsuarios: () => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usuarios.map(({ chave, senha, ...u }) => u).sort((a, b) => String(b.ultimo_acesso || '').localeCompare(String(a.ultimo_acesso || ''))); }),
-    roUsos: (de) => op(() => { exige(coord() || D.membros.some(m => m.perfil_id === D.eu && m.funcao === 'SUPERVISOR')); return D.ro_usos.filter(x => x.quando >= de).sort((a, b) => b.quando.localeCompare(a.quando)); }),
+    pessoas: () => op(() => {
+      exige(coord() || tem('pessoas.ver') || tem('pessoas.gerir'));
+      const linhas = D.ro_usuarios.map(r => ({ r, p: D.perfis.find(p => p.ro_id === r.id) })).concat(D.perfis.filter(p => !p.ro_id || !D.ro_usuarios.some(r => r.id === p.ro_id)).map(p => ({ r: null, p })));
+      return linhas.map(({ r, p }) => ({ perfil_id: p ? p.id : null, ro_id: r ? r.id : null, passaporte: r ? r.passaporte : p.passaporte, nome: r ? r.nome : p.nome, patente: r ? r.patente : p.patente,
+        usuario: p ? p.usuario : null, discord_id: p ? p.discord_id : null, coordenador: !!(p && p.coordenador), cargo_id: p ? p.cargo_id || null : null, perfil_status: p ? p.status : null, ro_status: r ? r.status : null,
+        reentrada_liberada: !!(r && r.reentrada_liberada), criado_em: (r || p).criado_em, ultimo_acesso: [r && r.ultimo_acesso, p && p.ultimo_acesso].filter(Boolean).sort().pop() || null,
+        acessos: r ? r.acessos : 0, copias: r ? r.copias : 0, turmas: p ? D.turmas.filter(t => t.instrutor_id === p.id).length : 0 })).sort((a, b) => a.nome.localeCompare(b.nome));
+    }),
+    pessoaSituacao: (pid, rid, status) => op(() => {
+      const p = pid ? D.perfis.find(x => x.id === pid) : D.perfis.find(x => x.ro_id === rid); const r = D.ro_usuarios.find(x => x.id === (rid || (p && p.ro_id)));
+      exige(tem('pessoas.gerir') || (!r && tem('equipe.aprovar')));
+      if (p && p.id === D.eu) throw new Error('Você não pode alterar o seu próprio acesso.');
+      if (p && p.coordenador && !coord()) throw new Error('Só a Coordenação Geral altera o acesso de um coordenador.');
+      if (r) r.status = status; if (p) p.status = status; return { ok: true };
+    }),
+    pessoaRedefinirSenha: (rid) => op(() => {
+      exige(tem('pessoas.gerir') || tem('ro.gerir')); const p = D.perfis.find(x => x.ro_id === rid);
+      if (p && p.coordenador && !coord()) throw new Error('Só a Coordenação Geral redefine a senha de um coordenador.');
+      if (p && p.id === D.eu) throw new Error('Para trocar a sua própria senha, peça a outro coordenador.');
+      D.ro_usuarios.find(x => x.id === rid).reentrada_liberada = true; return { ok: true };
+    }),
+    pessoaExcluir: (pid, rid) => op(() => {
+      exige(coord()); const p = pid ? D.perfis.find(x => x.id === pid) : D.perfis.find(x => x.ro_id === rid);
+      if (p && p.id === D.eu) throw new Error('Você não pode excluir a si mesmo.');
+      const n = p ? D.turmas.filter(t => t.instrutor_id === p.id).length : 0;
+      if (n) throw new Error(`${p.patente} ${p.nome} já deu aula (é instrutor de ${n} turma(s)). Para não perder o histórico, use Bloquear.`);
+      const r = rid || (p && p.ro_id);
+      if (p) { D.perfis = D.perfis.filter(x => x.id !== p.id); D.membros = D.membros.filter(m => m.perfil_id !== p.id); }
+      if (r) { D.ro_usuarios = D.ro_usuarios.filter(x => x.id !== r); D.ro_usos = D.ro_usos.filter(x => x.usuario_id !== r); }
+      return { ok: true };
+    }),
+    pessoaUnir: (pid, rid) => op(() => { exige(coord()); unirDemo(pid, rid); return { ok: true }; }),
+    definirCargo: (pid, coordenador, cargoId) => op(() => {
+      exige(coord()); const p = D.perfis.find(x => x.id === pid); exige(p);
+      if (cargoId && !coordenador && (tplsDemo().find(t => t.id === cargoId) || {}).escopo !== 'PLATAFORMA') throw new Error('Escolha um cargo da plataforma.');
+      p.coordenador = !!coordenador; p.cargo_id = coordenador ? null : (cargoId || null); return p;
+    }),
+    roUsuarios: () => op(() => { exige(tem('ro.ver') || tem('ro.gerir') || tem('pessoas.ver') || tem('pessoas.gerir')); return D.ro_usuarios.map(({ chave, senha, ...u }) => u).sort((a, b) => String(b.ultimo_acesso || '').localeCompare(String(a.ultimo_acesso || ''))); }),
+    roUsos: (de) => op(() => { exige(tem('ro.ver') || tem('ro.gerir') || tem('pessoas.ver') || tem('pessoas.gerir')); return D.ro_usos.filter(x => x.quando >= de).sort((a, b) => b.quando.localeCompare(a.quando)); }),
     roStatus: (id, status) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.status = status; const { chave, senha, ...r } = u; return r; }),
     roExcluir: (id) => op(() => { exige(coord()); D.ro_usuarios = D.ro_usuarios.filter(x => x.id !== id); D.ro_usos = D.ro_usos.filter(x => x.usuario_id !== id); return true; }),
     roLiberar: (id) => op(() => { exige(coord()); const u = D.ro_usuarios.find(x => x.id === id); u.reentrada_liberada = true; const { chave, senha, ...r } = u; return r; }),
@@ -627,22 +739,22 @@ function demoDB() {
       d.itens = d.itens.filter(i => !oc.has(i.secao) && !oc.has(i.id) && !oc.has(i.topico_id || '')); Object.keys(d.secoes).forEach(k => { if (oc.has(k)) delete d.secoes[k]; });
       return d;
     }),
-    centralGestao: () => op(() => { if (!coord()) throw new Error('Só a Coordenação Geral escolhe o que aparece na BPE Central.'); return { ...centralDemo(), ocultos: D.central_ocultos || [] }; }),
+    centralGestao: () => op(() => { if (!tem('central.gerir')) throw new Error('Seu cargo não inclui escolher o que aparece na BPE Central.'); return { ...centralDemo(), ocultos: D.central_ocultos || [] }; }),
     centralOcultar: (tipo, ref, ocultar) => op(() => {
-      exige(coord()); D.central_ocultos = (D.central_ocultos || []).filter(o => o.ref !== ref);
+      exige(tem('central.gerir')); D.central_ocultos = (D.central_ocultos || []).filter(o => o.ref !== ref);
       if (ocultar) D.central_ocultos.push({ ref, tipo }); return true;
     }),
     evExcluirMeu: (chave, id) => op(() => { const u = evUsuario(chave); const k = D.evento_registros.findIndex(r => r.id === id && r.passaporte === u.passaporte && r.status === 'PENDENTE'); if (k < 0) throw new Error('Só dá para apagar registros seus que ainda estão pendentes.'); D.evento_registros.splice(k, 1); return true; }),
     eventos: () => op(() => { evSemente(); exige(evEquipe()); return D.eventos.slice().sort((a, b) => b.inicio.localeCompare(a.inicio)); }),
     salvarEvento: (e) => op(() => {
-      evSemente(); exige(coord());
+      evSemente(); exige(tem('eventos.gerir'));
       if (!e.nome || e.nome.trim().length < 3) throw new Error('Dê um nome ao evento (pelo menos 3 letras).');
       if (!(new Date(e.fim) > new Date(e.inicio))) throw new Error('O fim precisa ser depois do início.');
       const atual = e.id && D.eventos.find(x => x.id === e.id);
       if (atual) return Object.assign(atual, e, { atualizado_em: agora() });
       const novo = { ...e, id: uuid(), criado_por: D.eu, criado_em: agora(), atualizado_em: agora() }; D.eventos.push(novo); return novo;
     }),
-    excluirEvento: (id) => op(() => { exige(coord()); D.eventos = D.eventos.filter(e => e.id !== id); D.evento_registros = D.evento_registros.filter(r => r.evento_id !== id); return null; }),
+    excluirEvento: (id) => op(() => { exige(tem('eventos.gerir')); D.eventos = D.eventos.filter(e => e.id !== id); D.evento_registros = D.evento_registros.filter(r => r.evento_id !== id); return null; }),
     evRegistros: (id) => op(() => { evSemente(); exige(evEquipe()); return D.evento_registros.filter(r => r.evento_id === id).sort((a, b) => b.quando.localeCompare(a.quando)); }),
     conferirRegistro: (id, status, motivo) => op(() => {
       exige(evEquipe()); const r = D.evento_registros.find(x => x.id === id);

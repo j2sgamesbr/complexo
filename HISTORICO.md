@@ -4,7 +4,7 @@ Registro do que foi construído, das decisões tomadas e do que falta, para dar 
 Leia junto com o `README.md`, que é o manual de instalação e de uso.
 
 Responsável: **Marreta | @J2Sgames** (Coordenação Geral).
-Última atualização: **21/12/2026**.
+Última atualização: **21/12/2026** (conta única e Pessoas).
 
 ---
 
@@ -66,7 +66,8 @@ Rodar à mão no **Supabase → SQL Editor**, um arquivo de cada vez, nesta orde
 8. `08_acesso.sql`: `plat_entrar` e `plat_criar`, o acesso único da página inicial (usam o `ro_entrar` por dentro).
 9. `09_central.sql`: BPE Central (tabelas `central_itens`, `central_secoes`, `central_config`; funções `central_conteudo` e `central_sincronizar`). O hash do token do bot é gravado à parte (comando no fim do arquivo; o valor fica em `D:\ClaudeWork\Discord BPE\bot_atendimento\segredo_plataforma.env.txt`, fora do repositório).
 10. `10_central_visibilidade.sql`: o que aparece na BPE Central (tabela `central_ocultos`, `central_gestao()` para a Coordenação Geral; `central_conteudo` passa a filtrar).
-11. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
+11. `11_pessoas.sql`: conta única e gestão de pessoas (ligação `perfis.ro_id`, cargos da plataforma em `perfis.cargo_id`, `plat_entrar`/`plat_criar` novos, `pessoas_lista`, `pessoa_*`, `minha_conta_unir`). Redefine `catalogo_permissoes()` (o 05 e o 07 têm a mesma lista), `eu_ativo`, `tenho`, `tenho_algum`, `protege_perfil`, `novo_usuario` e `central_gestao`.
+12. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
 
 Regra: **se rodar de novo qualquer arquivo anterior, rode em seguida os arquivos posteriores até o 99.** Todos podem ser rodados de novo sem perder dados.
 
@@ -160,6 +161,15 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
 
 14. **Pasta do projeto** (21/12/2026): o repositório passou para `D:\ClaudeWork\Plataforma BPE`, junto dos outros projetos, com um `CLAUDE.md`. Apagadas as cópias antigas (`plataforma-bpe\` e os dois zips de 04/12), que não tinham nada além do que já está no repositório.
 
+15. **Conta única e Pessoas** (21/12/2026). Pedido do Jefferson: a gestão era só dos cursos; faltava decidir, para a plataforma inteira, quem é só usuário, quem é da área de cursos e quem é Coordenação.
+   - **Uma conta só (passaporte e senha):** cada cadastro de policial (`ro_usuarios`) ganha uma conta de login do Supabase, ligada por `perfis.ro_id`. Ao entrar, `plat_entrar` confere a senha, acerta a senha da conta ligada (senha + sufixo fixo `Bpe#2026`, porque o Supabase exige 6 caracteres; o mesmo em `senha_auth()` e no `db.js`) e o site entra nela. Sem conta ainda, o site cria (`signUp` com a chave do cadastro) e o gatilho `novo_usuario` liga.
+   - **Cadastro novo = policial** (decisão do Jefferson): sem cargo, a conta não lê nada da equipe (`eu_ativo` passou a exigir algum cargo).
+   - **Pessoas** (só Coordenação Geral e cargos com `pessoas.*`): lista única e ficha com acesso, cargo na plataforma e perfil por área. **Equipe** continua como a tela da equipe de cursos por área (a pedido do Jefferson), agora mostrando só quem já é da equipe, com "mostrar também quem ainda não é".
+   - **Cargos da plataforma:** `perfis_permissao.escopo = 'PLATAFORMA'`, só com permissões da plataforma; prontos: Supervisão da plataforma e Equipe de eventos. Permissões novas: `pessoas.ver`, `pessoas.gerir`, `central.gerir` (a gestão da Central deixou de ser só da Coordenação).
+   - **Contas antigas** (usuário e senha) entram por `#/entrar?antiga=1` e se unem pelo aviso do painel (`minha_conta_unir`, pede passaporte e senha da Plataforma) ou pela Coordenação em Pessoas (`pessoa_unir`). "Solicitar acesso" saiu.
+   - Tela do Gerador de R.O. no painel ficou só com o acompanhamento; bloquear, redefinir senha e excluir ficam em Pessoas.
+   - Testado no modo demonstração: 44 verificações (cadastro novo, cargo, área, confirmação da Coordenação, menu por cargo, bloqueio, Central, união pela própria pessoa e pela Coordenação, cargos e perfis, excluir, Equipe do supervisor, regressão das telas), sem erro de JavaScript; Gerador de R.O. abre com o acesso guardado; sem rolagem lateral a 390 px.
+
 ## 4. Decisões que valem daqui para frente
 
 - **Eventos:**
@@ -170,7 +180,9 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
   - o ranking mostrado aos policiais não tem passaporte de ninguém.
 - **BPE Central:** procedimentos e manuais são para policiais, com o acesso da Plataforma BPE. Estratégias táticas não entram na plataforma; ficam nos canais de cada unidade no Discord. **O Discord é a fonte:** a plataforma só lê o que o bot copia; editar continua sendo no Discord. Imagens novas: preferir ShareX/Imgur (link no texto), que não expira.
 - **BPE Central, o que aparece:** quem decide é a Coordenação Geral, na página da Central. O bot sempre copia tudo; ocultar não apaga nada e vale nas próximas cópias.
-- **Acesso:** uma tela só, na página inicial, com "Entrar" e "Criar cadastro" separados. Nenhuma área tem login próprio do policial; todas mandam para a página inicial com `?volta=`.
+- **Acesso:** uma tela só, na página inicial, com "Entrar" e "Criar cadastro" separados. Nenhuma área tem login próprio; todas mandam para a página inicial com `?volta=`.
+- **Conta única:** todo mundo entra com passaporte e senha. Cadastro novo é policial; cargos só a Coordenação Geral dá, em **Pessoas**. A equipe de cada área de cursos continua na tela **Equipe**. A senha da conta de login nunca é trocada à parte: ela é acertada a cada entrada.
+- **Redefinir senha** de alguém com cargo: avise a pessoa para criar a senha nova logo, porque até lá quem usar "Criar cadastro" com aquele passaporte define a senha.
 
 - **Permissões:**
   - personalização **por área**;
@@ -214,7 +226,9 @@ Registro histórico: no começo, as entregas chegavam como `plataforma-bpe.zip`,
 - [ ] Eventos: dar `eventos.validar` (ou `eventos.gerir`) a quem vai conferir os registros, em Perfis de permissão.
 - [x] BPE Central no ar (21/12/2026): SQL, hash, segredo, bot publicado, `/central plataforma` registrado e 1ª cópia feita (35 mensagens, 18 imagens).
 - [ ] BPE Central: manuais e viaturas ainda não têm mensagem do bot no Discord (abas vazias no site).
-- [ ] Apagar o cadastro de teste `TESTE-CLAUDE` e `TESTE-CL2` no painel do R.O.
+- [ ] Apagar o cadastro de teste `TESTE-CLAUDE` e `TESTE-CL2` (agora em Pessoas → Excluir).
+- [ ] Conta única: rodar o `11_pessoas.sql` e o `99`, publicar, entrar pelo login antigo (`#/entrar?antiga=1`) e unir a conta da Coordenação; depois avisar a equipe para unir as contas (ou unir em Pessoas). Conferir com um teste real que a entrada pela página inicial abre o painel.
+- [ ] Coordenador excluído em 21/12/2026: quando ele criar o cadastro e entrar uma vez, dar a Coordenação Geral em Pessoas.
 - [ ] Trocar aos poucos as imagens anexadas da Central por links do Imgur (ShareX).
 - [ ] Fase 2: conteúdo da aba BPE.
 - [ ] Opcional: mostrar o link curto do gerador no campo "Link para divulgar" da tela do Gerador de R.O. no painel.
