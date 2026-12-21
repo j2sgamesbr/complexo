@@ -63,12 +63,20 @@ function inline(s, nomes) {
 }
 
 export function renderDiscord(texto, nomes) {
-  const linhas = esc(String(texto || '')).split('\n');
+  // blocos de código como o Discord: ```texto``` numa linha só, ou em várias linhas (a 1ª linha pode ser só a linguagem)
+  const blocos = [];
+  const fonte = esc(String(texto || '')).replace(/```(?:([\w+-]+)\n)?([\s\S]*?)```/g, (m, _lang, c, pos, tudo) => {
+    const antes = pos === 0 || tudo[pos - 1] === '\n' ? '' : '\n', depois = pos + m.length >= tudo.length || tudo[pos + m.length] === '\n' ? '' : '\n';
+    return `${antes}\u0001${blocos.push(c.replace(/^\n+|\n+$/g, '')) - 1}\u0001${depois}`;
+  });
+  const linhas = fonte.split('\n');
   const out = [];
   let i = 0, lista = null;
   const fechaLista = () => { if (lista) { out.push(`</${lista}>`); lista = null; } };
   while (i < linhas.length) {
     let l = linhas[i];
+    const bloco = l.match(/^\u0001(\d+)\u0001$/);
+    if (bloco) { fechaLista(); out.push(`<pre class="dc-pre">${blocos[bloco[1]]}</pre>`); i++; continue; }
     if (/^```/.test(l)) {
       fechaLista(); const buf = []; i++;
       while (i < linhas.length && !/^```/.test(linhas[i])) buf.push(linhas[i++]);

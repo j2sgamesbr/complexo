@@ -1665,11 +1665,37 @@ let centralCache = null; // { chave, quando, dados }
 const IMG_TXT = /https:\/\/[^\s<>()]+?\.(?:png|jpe?g|webp|gif)(?:\?[^\s<>()]*)?(?=$|[\s)<>])|https:\/\/i\.imgur\.com\/[A-Za-z0-9]+\.(?:png|jpe?g|webp|gif)/gi;
 const imagensDoTexto = (t) => [...new Set(String(t || '').match(IMG_TXT) || [])].map(url => ({ url, nome: url.split('/').pop().split('?')[0] }));
 
-function centralMensagem(i) {
+// links do Discord para outra mensagem/tópico da Central viram links dentro da plataforma
+let centralRolar = null; // id da mensagem para rolar até ela depois de abrir a seção/tópico
+function linkInterno(a, onde) {
+  const m = (a.getAttribute('href') || '').match(/^https:\/\/(?:ptb\.|canary\.)?discord(?:app)?\.com\/channels\/\d+\/(\d+)(?:\/(\d+))?\/?$/);
+  if (!m) return;
+  const alvo = onde.get(m[2] || '') || onde.get(m[1]);
+  if (!alvo) return;
+  a.setAttribute('href', `#/central/${alvo.secao}${alvo.topico_id ? '/' + alvo.topico_id : ''}`);
+  a.removeAttribute('target');
+  a.addEventListener('click', (e) => {
+    const el_ = document.getElementById('m-' + alvo.id);
+    if (el_ && m[2]) { e.preventDefault(); el_.scrollIntoView({ behavior: 'smooth', block: 'start' }); el_.classList.add('cx-alvo'); setTimeout(() => el_.classList.remove('cx-alvo'), 1600); }
+    else if (m[2]) centralRolar = alvo.id;
+  });
+}
+function centralMensagem(i, onde = new Map()) {
   const imgs = [...(i.imagens || []), ...imagensDoTexto(i.texto)].filter(m => /^(https:\/\/|img\/)/.test(m.url || ''));
   const arqs = (i.arquivos || []).filter(a => /^https:\/\//.test(a.url || ''));
-  return el('article', { class: 'dc cx-msg' },
-    i.texto ? el('div', { class: 'dc-corpo', html: renderDiscord(i.texto) }) : null,
+  const corpo = i.texto ? el('div', { class: 'dc-corpo', html: renderDiscord(i.texto) }) : null;
+  if (corpo) {
+    corpo.querySelectorAll('pre.dc-pre').forEach(pre => {
+      const bt = el('button', { class: 'cx-copiar', type: 'button', text: 'Copiar', title: 'Copiar o texto deste bloco', onclick: async () => {
+        try { await navigator.clipboard.writeText(pre.firstChild ? pre.firstChild.textContent : ''); bt.textContent = 'Copiado ✓'; } catch (_) { bt.textContent = 'Não deu'; }
+        setTimeout(() => (bt.textContent = 'Copiar'), 1500);
+      } });
+      pre.replaceChildren(el('span', { text: pre.textContent }), bt);
+    });
+    corpo.querySelectorAll('a[href]').forEach(a => linkInterno(a, onde));
+  }
+  return el('article', { class: 'dc cx-msg', id: 'm-' + i.id },
+    corpo,
     imgs.length ? el('div', { class: 'cx-imgs' + (imgs.length === 1 ? ' um' : '') }, imgs.map(m =>
       el('a', { href: m.url, target: '_blank', rel: 'noopener noreferrer', title: 'Abrir a imagem em tamanho real' },
         el('img', { src: m.url, alt: m.nome || 'Imagem', loading: 'lazy', ...(m.largura && m.altura ? { width: String(m.largura), height: String(m.altura) } : {}),
@@ -1686,6 +1712,9 @@ async function telaCentral(box) {
     catch (e) { if (/sessão expirou|bloqueado/i.test(msg(e))) { sairPolicial(); return pedirLogin(box, 'BPE Central'); } throw e; }
   }
   const { itens = [], secoes = {} } = centralCache.dados || {};
+  const onde = new Map(); itens.forEach(x => { onde.set(x.id, x); if (x.topico_id && !onde.has(x.topico_id)) onde.set(x.topico_id, x); });
+  const msgDe = (x) => centralMensagem(x, onde);
+  setTimeout(() => { if (!centralRolar) return; const alvo = document.getElementById('m-' + centralRolar); centralRolar = null; if (alvo) { alvo.scrollIntoView({ behavior: 'smooth', block: 'start' }); alvo.classList.add('cx-alvo'); setTimeout(() => alvo.classList.remove('cx-alvo'), 1600); } }, 120);
   const com = CENTRAL_SECOES.filter(([k]) => itens.some(i => i.secao === k));
   const sec = CENTRAL_SECOES.find(([k]) => k === secQ) || com[0] || CENTRAL_SECOES[0];
   const doSec = itens.filter(i => i.secao === sec[0]).sort((a, b) => a.topico_ordem - b.topico_ordem || a.ordem - b.ordem);
@@ -1707,7 +1736,7 @@ async function telaCentral(box) {
   const topicos = [];
   doSec.forEach(i => { if (!i.topico_id) return; let t = topicos.find(x => x.id === i.topico_id); if (!t) topicos.push(t = { id: i.topico_id, titulo: i.topico_titulo, fixado: i.topico_fixado, msgs: [] }); t.msgs.push(i); });
   if (!topicos.length) { // canal de texto: as mensagens em sequência
-    box.append(el('section', { class: 'cx' }, cab, abas, el('div', { class: 'cx-lista' }, doSec.map(centralMensagem)), rodape));
+    box.append(el('section', { class: 'cx' }, cab, abas, el('div', { class: 'cx-lista' }, doSec.map(msgDe)), rodape));
     return;
   }
   // fórum: lista de tópicos (com busca) e o tópico aberto
@@ -1719,7 +1748,7 @@ async function telaCentral(box) {
   const abrir = (t, rolar) => {
     atual = t; history.replaceState(null, '', `#/central/${sec[0]}/${t.id}`);
     lista.querySelectorAll('a').forEach(a => a.setAttribute('aria-current', a.dataset.id === t.id ? 'page' : 'false'));
-    leitura.replaceChildren(el('h2', { class: 'cx-titulo', text: comPino(t) }), ...t.msgs.map(centralMensagem));
+    leitura.replaceChildren(el('h2', { class: 'cx-titulo', text: comPino(t) }), ...t.msgs.map(msgDe));
     if (rolar && matchMedia('(max-width: 860px)').matches) leitura.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   const desenharLista = () => {

@@ -574,3 +574,8 @@ tr.sou-eu td { background: var(--gold-soft); }
 .acesso .acesso-modo { display: flex; width: 100%; }
 .acesso .acesso-modo button { flex: 1; padding: 9px 12px; font-size: .9rem; }
 .acesso .err:empty { display: none; }
+.cx-msg .dc-pre { position: relative; padding-right: 76px; }
+.cx-copiar { position: absolute; top: 6px; right: 6px; border: 1px solid #3f4147; background: #2b2d31; color: var(--dc-ink); border-radius: 4px; padding: 3px 8px; font: 600 .72rem/1.2 var(--f-body); cursor: pointer; }
+.cx-copiar:hover { background: #3f4147; }
+.cx-msg { scroll-margin-top: 16px; transition: box-shadow .3s; }
+.cx-msg.cx-alvo { box-shadow: 0 0 0 3px var(--gold); }
