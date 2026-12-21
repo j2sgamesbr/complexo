@@ -133,7 +133,8 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
 
 11. **Página inicial e Eventos** (20/12/2026). Ideia: evento de patrulha em Bahamas com premiação (dinheiro do jogo) para quem mais prende, validado pelo número do R.O., aberto também ao contingente do CPX, que não está no Discord do BPE.
    - **Página inicial `#/`:** brasão à esquerda; boas-vindas e menu à direita (BPE, BPE Central, Cursos, Gerador de R.O., Eventos). Sem login, clicar em qualquer item, menos Cursos, abre o login do policial (o cadastro do gerador). BPE e BPE Central ainda estão "em construção". Cursos leva ao login da equipe em `#/entrar`, como antes. Na barra da equipe entrou "Página inicial".
-   - **Eventos:** área do policial em `#/evento`; gestão em `#/eventos` (Ferramentas). Banco no `07_eventos.sql`.
+   - **Eventos:** área própria em `#/evento`, com as abas **Participar** (policial) e **Gerenciar eventos** (`#/evento/gerir`, equipe com `eventos.validar`/`eventos.gerir`), separada do painel de cursos a pedido do Jefferson. O link antigo `#/eventos` redireciona. Banco no `07_eventos.sql` (rodado em 20/12/2026).
+   - **Atualizar cadastro** do policial (patente e nome, confirmando com a senha), pelo próprio `ro_entrar`: sem SQL novo. O "Você" do gerador acompanha se ainda estava no formato automático.
    - Testado no modo demonstração: 33 verificações (página inicial, login, registro, duplicado, link inválido, apagar, validar, recusar com motivo, busca, criar evento, rascunho invisível, celular a 390 px), sem erro de JavaScript. Prévia do aluno, página do aluno e Gerador de R.O. continuam iguais.
 
 ## 4. Decisões que valem daqui para frente

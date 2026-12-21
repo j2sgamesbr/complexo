@@ -107,11 +107,11 @@ Fica em **Cursos → Conteúdo e avaliações**. Só a Coordenação Geral e a S
 | Gerador de R.O. | `ro.html` | do policial |
 | Eventos | `#/evento`, área do policial | do policial |
 
-O **login do policial** é o cadastro do Gerador de R.O. (patente, passaporte, nome e senha pessoal). Quem entra pela página inicial já abre o gerador sem digitar de novo, e vice-versa. Entrar ou registrar no evento **não conta como uso do gerador** no controle do R.O.
+O **login do policial** é o cadastro do Gerador de R.O. (patente, passaporte, nome e senha pessoal). Promovido? **Atualizar cadastro**, na página inicial ou no topo da área do policial, troca patente e nome (pede a senha). Quem entra pela página inicial já abre o gerador sem digitar de novo, e vice-versa. Entrar ou registrar no evento **não conta como uso do gerador** no controle do R.O.
 
 **Eventos para o policial (`#/evento`).** Mostra regras, premiação, os próprios números e o ranking (se o evento permitir). O formulário pede número do R.O., data e hora da ocorrência, local, detidos, link do tópico com as fotos (opcional) e observação. O banco recusa: R.O. repetido no mesmo evento, ocorrência fora do período, evento que não está ativo ou fora do prazo, link que não seja `https://`. O policial pode apagar um registro seu enquanto ainda não foi conferido.
 
-**Eventos para a equipe (menu Ferramentas → Eventos).**
+**Eventos para a equipe: aba "Gerenciar eventos" (`#/evento/gerir`), dentro da área de Eventos e separada do painel de cursos.** Aparece para quem está logado na equipe e tem a permissão; quem não está logado entra pelo botão "Entrar como equipe" e volta direto para lá.
 - `eventos.gerir`: cria, edita, ativa, encerra e exclui eventos. Situações: **Rascunho** (invisível para os policiais), **Ativo** e **Encerrado** (o ranking fica visível por 30 dias).
 - `eventos.validar`: confere cada registro (Validar, Recusar com motivo, Desfazer).
 - Ranking só com registros validados. Critério por evento: mais detidos (desempate: mais R.O.s) ou mais R.O.s (desempate: mais detidos); empate total: quem chegou primeiro.

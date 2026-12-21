@@ -538,3 +538,7 @@ tr.sou-eu td { background: var(--gold-soft); }
 .ev-gestao { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 @media (max-width: 760px) { .ev-info { grid-template-columns: minmax(0, 1fr); } .pub-marca span span { display: none; } }
 .ev-acoes { display: grid; gap: 6px; justify-items: stretch; min-width: 92px; }
+.abas { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.abas a { padding: 10px 14px; font-weight: 700; font-size: .92rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.abas a:hover { color: var(--ink); }
+.abas a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--gold); }

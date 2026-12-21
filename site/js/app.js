@@ -164,7 +164,6 @@ function montarBarra(publica) {
   menu.append(item('inicio', 'Página inicial'), el('span', { class: 'grupo', text: 'Operação' }), item('agenda', 'Agenda de cursos'), item('cursos', 'Cursos'), item('anuncios', 'Anúncios do Discord'),
     el('span', { class: 'grupo', text: 'Análise' }), item('relatorios', 'Relatórios'));
   menu.append(el('span', { class: 'grupo', text: 'Ferramentas' }), veRO ? item('ro', 'Gerador de R.O.') : el('a', { href: 'ro.html', target: DEMO ? null : '_blank' }, el('span', { html: ICO.ro, style: { display: 'contents' } }), 'Gerador de R.O.'));
-  if (podeEventos()) menu.append(item('eventos', 'Eventos'));
   const gest = [areasCom('cursos.editar').length && item('editor', 'Editor de cursos'),
     (temPermAlgum('equipe.gerir') || temPermAlgum('equipe.aprovar')) && item('equipe', 'Equipe', pend),
     coord() && item('permissoes', 'Perfis de permissão'),
@@ -210,18 +209,24 @@ async function iniciar() {
   const id = await db.sessao().catch(() => null);
   S.eu = id ? await db.meuPerfil().catch(() => null) : null;
   S.carregado = false;
+  hashAntigo();
   await montarDemo();
-  const r = rotaDe();
+  let r = rotaDe();
+  if (r === 'entrar' && S.eu && S.eu.status === 'ATIVO') { // já logado: segue para onde ia (ex.: gerenciar eventos) ou para a agenda
+    const v = new URLSearchParams(location.hash.split('?')[1] || '').get('volta');
+    history.replaceState(null, '', v && /^[a-z0-9/-]+$/i.test(v) ? '#/' + v : '#/agenda'); r = rotaDe();
+  }
   if (PUBLICAS.has(r)) { montarBarra(true); return telaPublica(r); } // página inicial e área do policial: sem a barra da equipe
   if (!S.eu) { montarBarra(); return telaLogin(); }
   if (S.eu.status !== 'ATIVO') { montarBarra(); return telaPendente(); }
   await carregarTudo(); S.carregado = true;
   db.marcarAcesso().catch(() => {});
-  if (r === 'entrar') history.replaceState(null, '', '#/agenda');
   montarBarra();
   rotear();
 }
+const hashAntigo = () => { const m = location.hash.match(/^#\/eventos(\/[^?]*)?/); if (m) history.replaceState(null, '', '#/evento/gerir' + (m[1] || '')); };
 window.addEventListener('hashchange', () => {
+  hashAntigo();
   const r = rotaDe();
   if (!PUBLICAS.has(r) && S.carregado && S.eu && S.eu.status === 'ATIVO') { if ($('#side').hidden) montarBarra(); rotear(); }
   else iniciar();
@@ -235,7 +240,7 @@ function rotear() {
   const navCurso = S.areas.some(a => temPerm('cursos.editar', a.id)) ? 'editor' : 'cursos';
   marcarNav({ curso: navCurso, previa: navCurso, turma: 'agenda', programar: 'agenda' }[rota] || rota);
   const app = $('#app');
-  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, previa: telaPrevia, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, eventos: telaEventos, anuncios: telaAnuncios, equipe: telaEquipe, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
+  const telas = { agenda: telaAgenda, programar: telaProgramar, turma: telaTurma, cursos: telaCursos, curso: telaCurso, previa: telaPrevia, editor: telaEditor, relatorios: telaRelatorios, ro: telaRO, anuncios: telaAnuncios, equipe: telaEquipe, permissoes: telaPermissoes, config: telaConfig, perfil: telaPerfil };
   // monta a tela fora da página e só troca se ainda for a navegação mais recente
   const seq = ++rotaSeq, box = el('div');
   Promise.resolve().then(() => (telas[rota] || telaAgenda)(box, id, q))
@@ -1481,7 +1486,8 @@ function topoPublico() {
     el('a', { class: 'pub-marca', href: '#/' }, el('img', { src: 'img/brasao-96.png', alt: '', width: '38', height: '38' }),
       el('span', {}, el('b', { text: CFG.NOME || 'Plataforma BPE' }), el('span', { text: 'Página inicial' }))),
     el('div', { class: 'row', style: { gap: '14px' } },
-      u ? el('span', { class: 'pub-eu' }, el('b', { text: `${u.patente} ${u.nome}` }), ' · ', el('button', { class: 'lnk', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); location.hash = '#/'; } })) : null,
+      u ? el('span', { class: 'pub-eu' }, el('b', { text: `${u.patente} ${u.nome}` }), ' · ', el('button', { class: 'lnk', type: 'button', text: 'Cadastro', title: 'Atualizar patente e nome', onclick: () => editarCadastro(() => telaPublica(rotaDe())) }), ' · ', el('button', { class: 'lnk', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); location.hash = '#/'; } }))
+        : S.eu && S.eu.status === 'ATIVO' ? el('span', { class: 'pub-eu' }, el('b', { text: `${S.eu.patente} ${S.eu.nome}`.trim() }), ' · equipe') : null,
       seletorTema()));
 }
 
@@ -1516,6 +1522,39 @@ function loginPolicial(depois, destino) {
   setTimeout(() => (v.passaporte && v.nome && v.patente ? sen : pat).focus(), 60);
 }
 
+// atualizar patente e nome (promoção): confere a senha pelo mesmo ro_entrar, que grava patente e nome novos
+const ABR_RO = { 'Recruta': 'Rec.', 'Soldado': 'Sd.', 'Cabo': 'Cb.', '3º Sargento': '3º Sgt.', '2º Sargento': '2º Sgt.', '1º Sargento': '1º Sgt.', 'Subtenente': 'ST', 'Aspirante': 'Asp.', '2º Tenente': '2º Ten.', '1º Tenente': '1º Ten.', 'Capitão': 'Cap.', 'Major': 'Maj.', 'Tenente-Coronel': 'TC', 'Coronel': 'Cel.' };
+const vozRO = (u) => `${ABR_RO[u.patente] || u.patente} ${u.nome} | ${u.passaporte}`; // como o gerador preenche "Você"
+function editarCadastro(depois) {
+  const u = policial(); if (!u) return loginPolicial(depois);
+  const pat = el('select', {}, PATENTES.map(p => opt(p, p, p === u.patente)));
+  const nome = el('input', { type: 'text', maxlength: '60', autocomplete: 'off', value: u.nome });
+  const sen = el('input', { type: 'password', maxlength: '72', autocomplete: 'current-password' });
+  const err = el('div', { class: 'err' }), bt = el('button', { class: 'btn acc', type: 'submit', text: 'Salvar' });
+  const f = el('form', { class: 'stack', novalidate: true },
+    el('div', { class: 'stack', style: { gap: '6px' } }, el('span', { class: 'eyebrow', text: `Passaporte ${u.passaporte}` }), el('h2', { text: 'Atualizar cadastro' }),
+      el('p', { class: 'small muted', text: 'Foi promovido ou mudou o nome no jogo? Atualize aqui. Vale para a plataforma, os eventos e o Gerador de R.O. O passaporte não muda.' })),
+    el('div', { class: 'grid2' }, campo('Patente', pat), campo('Nome no jogo', nome)),
+    campo('Sua senha', sen, 'Para confirmar que é você.'), err,
+    el('div', { class: 'row' }, bt, el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault(); err.textContent = '';
+    if (nome.value.trim().length < 2) return (err.textContent = 'Informe seu nome no jogo.');
+    if (sen.value.length < 4) return (err.textContent = 'Digite sua senha para confirmar.');
+    bt.disabled = true;
+    try {
+      const r = await db.roEntrar({ patente: pat.value, nome: nome.value.trim(), passaporte: u.passaporte, senha: sen.value });
+      gravarPolicial({ ...u, ...r });
+      try { // o "Você" do gerador acompanha, se ainda estava no formato automático
+        const k = 'gerador_ro_cfg_v1', c = JSON.parse(localStorage.getItem(k) || '{}');
+        if (!c.nome || c.nome === vozRO(u)) { c.nome = vozRO(r); localStorage.setItem(k, JSON.stringify(c)); }
+      } catch (_) {}
+      fecharSheet(); toast(`Cadastro atualizado: ${r.patente} ${r.nome}`); if (depois) depois();
+    } catch (e) { err.textContent = msg(e); bt.disabled = false; }
+  });
+  abrirSheet(f); $('#sheet-in').classList.add('estreito'); setTimeout(() => pat.focus(), 60);
+}
+
 function pedirLogin(box, oque) {
   box.append(el('section', { class: 'narrow' }, el('div', { class: 'panel stack' },
     el('span', { class: 'eyebrow', text: 'Acesso do policial' }), el('h1', { text: oque }),
@@ -1537,14 +1576,15 @@ async function telaPortal(box) {
   ];
   const ir = (it) => { if (it.vai.startsWith('#')) location.hash = it.vai; else location.href = it.vai; };
   const menu = el('nav', { class: 'portal-menu', 'aria-label': 'Áreas da plataforma' }, ITENS.map(it =>
-    el('a', { href: it.vai, class: 'portal-item' + (it.destaque ? ' destaque' : ''), onclick: (e) => { if (it.login && !policial()) { e.preventDefault(); loginPolicial(() => ir(it), it.t); } } },
+    el('a', { href: it.vai, class: 'portal-item' + (it.destaque ? ' destaque' : ''), onclick: (e) => { if (it.login && !policial() && !(it.vai === '#/evento' && instrutor)) { e.preventDefault(); loginPolicial(() => ir(it), it.t); } } },
       el('span', { class: 'pi-ico', html: it.ico }),
       el('span', { class: 'pi-txt' }, el('b', {}, it.t, it.tag ? el('span', { class: 'pi-tag', text: it.tag }) : null), el('span', { text: it.d })),
       el('span', { class: 'pi-seta', 'aria-hidden': 'true', text: '›' }))));
   const quem = u
     ? el('div', { class: 'portal-eu' }, el('span', { class: 'av', text: iniciais(u.nome) }),
         el('span', { class: 'grow' }, el('b', { text: `${u.patente} ${u.nome}` }), el('span', { class: 'small muted', text: `Passaporte ${u.passaporte}` })),
-        el('button', { class: 'btn ghost sm', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); telaPublica(''); } }))
+        el('div', { class: 'row', style: { gap: '6px' } }, el('button', { class: 'btn ghost sm', type: 'button', text: 'Atualizar cadastro', onclick: () => editarCadastro(() => telaPublica('')) }),
+          el('button', { class: 'btn ghost sm', type: 'button', text: 'Sair', onclick: () => { sairPolicial(); telaPublica(''); } })))
     : el('div', { class: 'portal-eu' }, el('span', { class: 'grow small muted', text: 'Para acessar, entre com o mesmo cadastro do Gerador de R.O. (passaporte e senha). Na primeira vez, o cadastro é criado na hora.' }),
         el('button', { class: 'btn acc sm', type: 'button', text: 'Entrar', onclick: () => loginPolicial(() => telaPublica('')) }));
   box.append(el('div', { class: 'porta' },
@@ -1604,8 +1644,28 @@ function tabelaRanking(lista, comPassaporte) {
   return el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Posição', 'Policial', comPassaporte ? 'Passaporte' : null, 'Detidos', 'R.O.s'].filter(Boolean).map(h => el('th', { text: h })))), tb));
 }
 
+// área de Eventos, separada do painel de cursos: aba Participar (policial) e aba Gerenciar (equipe com permissão)
 async function telaEventoPolicial(box) {
-  const u = policial(); if (!u) return pedirLogin(box, 'Eventos');
+  const [, aba, id] = (location.hash.slice(2) || '').split('?')[0].split('/');
+  const equipe = !!(S.eu && S.eu.status === 'ATIVO');
+  if (equipe && !S.carregado) { await carregarTudo(); S.carregado = true; }
+  const gestor = equipe && podeEventos();
+  const abas = el('nav', { class: 'abas', 'aria-label': 'Eventos' },
+    el('a', { href: '#/evento', 'aria-current': aba !== 'gerir' ? 'page' : 'false', text: 'Participar' }),
+    gestor ? el('a', { href: '#/evento/gerir', 'aria-current': aba === 'gerir' ? 'page' : 'false', text: 'Gerenciar eventos' }) : null);
+  if (aba === 'gerir') {
+    if (!equipe) { box.append(abas, el('section', { class: 'narrow' }, el('div', { class: 'panel stack' }, el('span', { class: 'eyebrow', text: 'Equipe do BPE' }), el('h1', { text: 'Gerenciar eventos' }),
+      el('p', { class: 'muted', text: 'Entre com o seu login da equipe (o mesmo da plataforma de cursos) para criar eventos e conferir os registros.' }),
+      el('div', {}, el('a', { class: 'btn acc', href: '#/entrar?volta=evento/gerir', text: 'Entrar como equipe' }))))); return; }
+    box.append(abas); return telaEventos(box, id);
+  }
+  if (gestor) box.append(abas);
+  const u = policial();
+  if (!u) {
+    pedirLogin(box, 'Eventos');
+    if (equipe && !gestor) box.append(el('p', { class: 'small muted', style: { textAlign: 'center' }, text: 'Seu perfil da equipe não inclui a gestão de eventos.' }));
+    return;
+  }
   let p;
   try { p = await db.evPainel(u.chave); }
   catch (e) { if (/sessão expirou/i.test(msg(e))) { sairPolicial(); return pedirLogin(box, 'Eventos'); } throw e; }
@@ -1694,9 +1754,9 @@ async function telaEventos(app, id) {
   if (!podeEventos()) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'Seu perfil não inclui os eventos.' }))); return; }
   const gere = temPermAlgum('eventos.gerir');
   const evs = await db.eventos();
-  if (id) { const e = evs.find(x => x.id === id); if (!e) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Evento não encontrado' }), el('a', { href: '#/eventos', text: 'Voltar aos eventos' }))); return; } return telaEventoGestao(app, e, gere); }
+  if (id) { const e = evs.find(x => x.id === id); if (!e) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Evento não encontrado' }), el('a', { href: '#/evento/gerir', text: 'Voltar aos eventos' }))); return; } return telaEventoGestao(app, e, gere); }
   const link = new URL('#/evento', location.href.split('#')[0]).href;
-  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Ferramentas' }), el('h1', { text: 'Eventos' })),
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Gerenciar' }), el('h1', { text: 'Eventos' })),
     gere ? el('button', { class: 'btn acc', type: 'button', text: 'Novo evento', onclick: () => editarEvento(null) }) : null));
   app.append(el('div', { class: 'panel stack', style: { marginBottom: '16px' } }, el('span', { class: 'eyebrow', text: 'Link para divulgar' }),
     el('div', { class: 'linkbox' }, el('input', { type: 'text', readonly: true, value: link, onfocus: (e) => e.target.select(), 'aria-label': 'Link da página de eventos' }), el('button', { class: 'btn sm', type: 'button', text: 'Copiar', onclick: () => copiar(link) })),
@@ -1705,7 +1765,7 @@ async function telaEventos(app, id) {
   const grade = el('div', { class: 'cards' });
   evs.forEach((e, k) => {
     const r = regs[k], pend = r.filter(x => x.status === 'PENDENTE').length;
-    grade.append(el('a', { class: 'card panel stack', href: '#/eventos/' + e.id, style: { textDecoration: 'none', color: 'inherit', gap: '10px' } },
+    grade.append(el('a', { class: 'card panel stack', href: '#/evento/gerir/' + e.id, style: { textDecoration: 'none', color: 'inherit', gap: '10px' } },
       el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('span', { class: 'pill ' + EV_ST[e.status][0], text: EV_ST[e.status][1] }), pend ? el('span', { class: 'pill p-warn', text: `${pend} para conferir` }) : null),
       el('h2', { text: e.nome }), el('span', { class: 'small muted', text: `${e.regiao} · ${dataHora(e.inicio)} até ${dataHora(e.fim)}` }),
       el('span', { class: 'small', text: `${r.length} registro(s) · ${r.filter(x => x.status === 'VALIDADO').length} validado(s) · ${new Set(r.map(x => x.passaporte)).size} participante(s)` })));
@@ -1719,13 +1779,13 @@ async function telaEventoGestao(app, e, gere) {
   if (gere) {
     acoes.append(el('button', { class: 'btn ghost', type: 'button', text: 'Editar', onclick: () => editarEvento(e) }));
     const prox = { RASCUNHO: ['ATIVO', 'Ativar evento', 'Ativar o evento? Ele aparece na página inicial e os policiais já podem registrar R.O.s (a partir do início).'], ATIVO: ['ENCERRADO', 'Encerrar evento', 'Encerrar o evento? Ninguém mais consegue registrar; o ranking continua visível por 30 dias.'], ENCERRADO: ['ATIVO', 'Reabrir', 'Reabrir o evento? Os policiais voltam a poder registrar enquanto estiver no prazo.'] }[e.status];
-    acoes.append(el('button', { class: 'btn ' + (e.status === 'ATIVO' ? 'danger' : 'acc'), type: 'button', text: prox[1], onclick: (ev) => confirmar(ev.target.closest('.head'), prox[2], prox[1], async () => { await db.salvarEvento({ ...e, status: prox[0] }); toast('Evento atualizado'); rotear(); }) }));
+    acoes.append(el('button', { class: 'btn ' + (e.status === 'ATIVO' ? 'danger' : 'acc'), type: 'button', text: prox[1], onclick: (ev) => confirmar(ev.target.closest('.head'), prox[2], prox[1], async () => { await db.salvarEvento({ ...e, status: prox[0] }); toast('Evento atualizado'); telaPublica('evento'); }) }));
   }
   acoes.append(el('button', { class: 'btn ghost', type: 'button', text: 'Exportar registros', title: 'Planilha (CSV) com todos os registros, para conferência', onclick: () => baixarCSV(`evento-${nomeArquivo(e)}-registros.csv`,
     ['Nº do R.O.', 'Data da ocorrência', 'Local', 'Detidos', 'Passaporte', 'Patente', 'Nome', 'Link das fotos', 'Observação', 'Situação', 'Motivo', 'Conferido por', 'Conferido em', 'Registrado em'],
     regs.map(r => [r.numero_ro, new Date(r.quando).toLocaleString('pt-BR'), r.local, r.detidos, r.passaporte, r.patente, r.nome, r.link_fotos, r.observacao, REG_ST[r.status][1], r.motivo, r.conferido_por ? nomeP(r.conferido_por) : '', r.conferido_em ? new Date(r.conferido_em).toLocaleString('pt-BR') : '', new Date(r.criado_em).toLocaleString('pt-BR')])) }),
     el('button', { class: 'btn ghost', type: 'button', text: 'Exportar ranking', onclick: () => baixarCSV(`evento-${nomeArquivo(e)}-ranking.csv`, ['Posição', 'Patente', 'Nome', 'Passaporte', 'Detidos', 'R.O.s'], rankingDe(e, regs).map(x => [x.pos, x.patente, x.nome, x.passaporte, x.detidos, x.ros])) }));
-  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('a', { class: 'eyebrow', href: '#/eventos', style: { textDecoration: 'none' }, text: 'Eventos' }),
+  app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('a', { class: 'eyebrow', href: '#/evento/gerir', style: { textDecoration: 'none' }, text: 'Todos os eventos' }),
     el('h1', { text: e.nome }), el('div', { class: 'row', style: { gap: '8px' } }, el('span', { class: 'pill ' + EV_ST[e.status][0], text: EV_ST[e.status][1] }),
       el('span', { class: 'small muted', text: `${e.regiao} · ${dataHora(e.inicio)} até ${dataHora(e.fim)} · registros até ${e.prazo_horas}h depois · ranking ${e.ranking_publico ? 'visível para os policiais' : 'só para a equipe'}` }))), acoes));
   const kpis = el('div', { class: 'kpis', style: { marginBottom: '16px' } }), rank = el('div'), lista = el('div', { class: 'stack', style: { gap: '12px' } });
@@ -1793,10 +1853,10 @@ function editarEvento(e) {
     if (d.nome.length < 3) return (err.textContent = 'Dê um nome ao evento (pelo menos 3 letras).');
     if (d.regiao.length < 2) return (err.textContent = 'Informe a região.');
     if (!(new Date(d.fim) > new Date(d.inicio))) return (err.textContent = 'O fim precisa ser depois do início.');
-    try { const s = await db.salvarEvento(d); fecharSheet(); toast('Evento salvo'); if (location.hash === '#/eventos/' + s.id) rotear(); else location.hash = '#/eventos/' + s.id; } catch (x) { err.textContent = msg(x); }
+    try { const s = await db.salvarEvento(d); fecharSheet(); toast('Evento salvo'); if (location.hash === '#/evento/gerir/' + s.id) telaPublica('evento'); else location.hash = '#/evento/gerir/' + s.id; } catch (x) { err.textContent = msg(x); }
   };
   const pe = el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Salvar', onclick: salvar }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet }));
-  if (e) pe.append(el('button', { class: 'btn danger', type: 'button', text: 'Excluir evento', style: { marginLeft: 'auto' }, onclick: () => confirmar(pe.parentNode, `Excluir "${e.nome}" e todos os registros dele? Isso não pode ser desfeito. Para só parar de receber registros, use "Encerrar evento".`, 'Sim, excluir', async () => { await db.excluirEvento(e.id); fecharSheet(); toast('Evento excluído'); location.hash = '#/eventos'; }) }));
+  if (e) pe.append(el('button', { class: 'btn danger', type: 'button', text: 'Excluir evento', style: { marginLeft: 'auto' }, onclick: () => confirmar(pe.parentNode, `Excluir "${e.nome}" e todos os registros dele? Isso não pode ser desfeito. Para só parar de receber registros, use "Encerrar evento".`, 'Sim, excluir', async () => { await db.excluirEvento(e.id); fecharSheet(); toast('Evento excluído'); location.hash = '#/evento/gerir'; }) }));
   abrirSheet(el('span', { class: 'eyebrow', text: e ? 'Editar evento' : 'Novo evento' }), el('h2', { text: e ? e.nome : 'Novo evento' }),
     el('div', { class: 'grid2' }, campo('Nome', nome), campo('Região', regiao, 'Aparece no formulário: "Local em …".'),
       campo('Início', ini), campo('Fim', fim),
