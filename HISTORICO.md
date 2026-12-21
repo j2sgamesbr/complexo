@@ -67,7 +67,7 @@ Rodar à mão no **Supabase → SQL Editor**, um arquivo de cada vez, nesta orde
 9. `09_central.sql`: BPE Central (tabelas `central_itens`, `central_secoes`, `central_config`; funções `central_conteudo` e `central_sincronizar`). O hash do token do bot é gravado à parte (comando no fim do arquivo; o valor fica em `D:\ClaudeWork\Discord BPE\bot_atendimento\segredo_plataforma.env.txt`, fora do repositório).
 10. `10_central_visibilidade.sql`: o que aparece na BPE Central (tabela `central_ocultos`, `central_gestao()` para a Coordenação Geral; `central_conteudo` passa a filtrar).
 11. `11_pessoas.sql`: conta única e gestão de pessoas (ligação `perfis.ro_id`, cargos da plataforma em `perfis.cargo_id`, `plat_entrar`/`plat_criar` novos, `pessoas_lista`, `pessoa_*`, `minha_conta_unir`). Redefine `catalogo_permissoes()` (o 05 e o 07 têm a mesma lista), `eu_ativo`, `tenho`, `tenho_algum`, `protege_perfil`, `novo_usuario` e `central_gestao`.
-12. `99_permissoes.sql`: libera as tabelas para quem está logado. **Sempre por último.**
+12. `99_permissoes.sql`: libera as tabelas para quem está logado e, em seguida, reaplica as colunas protegidas e fecha as funções auxiliares para visitantes. **Sempre por último.**
 
 Regra: **se rodar de novo qualquer arquivo anterior, rode em seguida os arquivos posteriores até o 99.** Todos podem ser rodados de novo sem perder dados.
 
@@ -170,6 +170,14 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - Tela do Gerador de R.O. no painel ficou só com o acompanhamento; bloquear, redefinir senha e excluir ficam em Pessoas.
    - Testado no modo demonstração: 44 verificações (cadastro novo, cargo, área, confirmação da Coordenação, menu por cargo, bloqueio, Central, união pela própria pessoa e pela Coordenação, cargos e perfis, excluir, Equipe do supervisor, regressão das telas), sem erro de JavaScript; Gerador de R.O. abre com o acesso guardado; sem rolagem lateral a 390 px.
 
+16. **Revisão de segurança** (21/12/2026), depois da conta única. Testado no banco publicado, sem login: nenhuma tabela é lida; as funções públicas (inscrição, aula, prova, eventos, Central, login) recusam pedidos inválidos; a prova não entrega o gabarito; nenhum segredo no histórico do repositório. Corrigido:
+   - **Vazamento antigo:** o `99` liberava de novo todas as colunas de `ro_usuarios` para quem está logado (a chave de sessão e o hash da senha ficavam legíveis para quem tem `ro.ver`, como o Supervisor). O `99` agora reaplica as restrições de coluna (e as da Central e do histórico do editor) **depois** do grant geral.
+   - **Conta interna criada por fora:** `plat_conta` não religa mais uma conta com o e-mail interno sem ligação (quem a criou podia ficar com a sessão aberta); sem cargo nem aula, ela é apagada e o site cria outra.
+   - **Redefinir senha / bloquear:** quem não é da Coordenação só mexe em quem é só policial (`so_policial`), para ninguém tomar o cargo de outro redefinindo a senha e se cadastrando antes.
+   - Funções auxiliares das regras deixaram de ser chamáveis por visitantes (lista no `99`).
+   - Planilhas exportadas: texto que começa com `=`, `+`, `-` ou `@` não vira fórmula no Excel.
+   - Testes no modo demonstração: os 44 cenários da conta única, a página do aluno, a área do aluno, a prévia e a turma; sem erro de JavaScript.
+
 ## 4. Decisões que valem daqui para frente
 
 - **Eventos:**
@@ -189,6 +197,8 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
   - **só a Coordenação Geral** edita perfis;
   - quem tem "Montar a equipe da área" só atribui permissões que ele próprio tem e não nomeia gestores de equipe;
   - excluir pessoa **só se ela nunca deu aula**; caso contrário, Bloquear.
+- **Colunas protegidas** (`ro_usuarios.chave` e `senha_hash`, tabelas da Central): o `99` faz um grant geral e depois reaplica as restrições. Tabela nova com coluna secreta: acrescente a restrição no fim do `99`.
+- **Função auxiliar nova** usada nas regras: acrescente o nome na lista do fim do `99` (visitantes não chamam).
 - **A segurança fica no banco (RLS e funções)**, não só na tela. Toda permissão nova precisa:
   - entrar em `catalogo_permissoes()` no SQL;
   - entrar em `PERMISSOES` no `app.js`;

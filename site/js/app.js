@@ -1466,8 +1466,10 @@ function historicoAluno(passaporte, linhas) {
   $('#sheet-in').classList.add('largo');
 }
 
+// célula de planilha: texto que começa com = + - @ viraria fórmula no Excel (nome digitado por qualquer policial)
+const csvCel = (v) => { let t = String(v ?? ''); if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+([.,]\d+)?$/.test(t)) t = "'" + t; return `"${t.replace(/"/g, '""')}"`; };
 function exportarCSV(linhas) {
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const esc = csvCel;
   const cab = ['Data', 'Curso', 'Área', 'Instrutor', 'Passaporte', 'Nome', 'Patente', 'Confirmado', 'Presente', 'Nota teórica', 'Tentativas', 'Teórica', 'Prática', 'Situação'];
   const rows = linhas.map(l => [new Date(l.t.inicio).toLocaleString('pt-BR'), curso(l.t.curso_id).nome, area(areaDaTurma(l.t)).nome, nomeP(l.t.instrutor_id), l.i.passaporte, l.i.nome, l.i.patente, l.i.confirmado ? 'sim' : 'não', l.i.presente ? 'sim' : 'não', l.s.ultima ? String(l.s.ultima.nota).replace('.', ',') : '', l.s.tentativasFeitas, SIT_TXT[l.s.teorica], SIT_TXT[l.s.pratica], SIT_TXT[l.s.final]]);
   const csv = '﻿' + [cab, ...rows].map(r => r.map(esc).join(';')).join('\r\n');
@@ -1988,7 +1990,7 @@ function formRegistro(e, u) {
 const podeEventos = () => temPermAlgum('eventos.validar') || temPermAlgum('eventos.gerir');
 const EVF = { st: 'PENDENTE', busca: '' };
 function baixarCSV(nome, cab, linhas) {
-  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const esc = csvCel;
   const csv = '﻿' + [cab, ...linhas].map(r => r.map(esc).join(';')).join('\r\n');
   const a = el('a', { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })), download: nome });
   document.body.append(a); a.click(); a.remove();
@@ -2443,8 +2445,10 @@ function fichaPessoa(x, lista, recarregar) {
   const nome = `${x.patente} ${x.nome}`.trim();
 
   // 1) acesso
-  const podeSit = !eu && (coord() || temPermAlgum('pessoas.gerir') || (contaAntiga(x) && temPermAlgum('equipe.aprovar'))) && !(x.coordenador && !coord());
-  const podeSenha = !!x.ro_id && !eu && (coord() || temPermAlgum('pessoas.gerir') || temPermAlgum('ro.gerir')) && !(x.coordenador && !coord());
+  // sem ser da Coordenação, só em quem é só policial (o banco confere o mesmo: so_policial)
+  const soPolicial = !comCargo(x);
+  const podeSit = !eu && (coord() || (soPolicial && (temPermAlgum('pessoas.gerir') || (contaAntiga(x) && temPermAlgum('equipe.aprovar')))));
+  const podeSenha = !!x.ro_id && !eu && (coord() || (soPolicial && (temPermAlgum('pessoas.gerir') || temPermAlgum('ro.gerir'))));
   const acoesAcesso = el('div', { class: 'row', style: { gap: '8px' } });
   if (podeSit) {
     if (sit === 'PENDENTE') acoesAcesso.append(el('button', { class: 'btn sm acc', type: 'button', text: 'Aprovar', onclick: tenta(() => db.pessoaSituacao(x.perfil_id, x.ro_id, 'ATIVO'), `${x.nome}: aprovado`) }),
@@ -2459,7 +2463,7 @@ function fichaPessoa(x, lista, recarregar) {
   const blocoAcesso = secao('Acesso à plataforma',
     el('div', { class: 'row', style: { gap: '8px' } }, el('span', { class: 'pill ' + st[0], text: st[1] }),
       el('span', { class: 'small muted', text: x.ro_id ? `Cadastro em ${new Date(x.criado_em).toLocaleDateString('pt-BR')} · ${x.acessos} acesso(s) ao gerador · ${x.copias} relatório(s)` : `Conta antiga da equipe: entra com o usuário @${x.usuario}` })),
-    acoesAcesso.children.length ? acoesAcesso : el('p', { class: 'small muted', text: eu ? 'Este é você.' : 'Seu cargo não permite mudar o acesso desta pessoa.' }));
+    acoesAcesso.children.length ? acoesAcesso : el('p', { class: 'small muted', text: eu ? 'Este é você.' : !soPolicial ? 'Só a Coordenação Geral muda o acesso de quem tem cargo ou é da equipe de cursos.' : 'Seu cargo não permite mudar o acesso desta pessoa.' }));
 
   // 2) cargo na plataforma (só a Coordenação Geral muda)
   const cargos = S.permPerfis.filter(t => t.escopo === 'PLATAFORMA');

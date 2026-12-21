@@ -380,6 +380,7 @@ function demoDB() {
   const tem = (perm) => { const p = eu(); if (!p) return false; if (p.coordenador) return true;
     const ids = [p.cargo_id, ...D.membros.filter(m => m.perfil_id === p.id).map(m => m.perfil_permissao_id || m.funcao)];
     return ids.some(id => ((tplsDemo().find(t => t.id === id) || {}).permissoes || []).includes(perm)); };
+  const soPol = (p) => !p || !(p.coordenador || p.cargo_id || D.membros.some(m => m.perfil_id === p.id));
   const unirDemo = (pid, rid) => {
     const p = D.perfis.find(x => x.id === pid), u = D.ro_usuarios.find(x => x.id === rid);
     if (!p) throw new Error('Conta da equipe não encontrada.'); if (!u) throw new Error('Cadastro de policial não encontrado.');
@@ -675,12 +676,12 @@ function demoDB() {
       const p = pid ? D.perfis.find(x => x.id === pid) : D.perfis.find(x => x.ro_id === rid); const r = D.ro_usuarios.find(x => x.id === (rid || (p && p.ro_id)));
       exige(tem('pessoas.gerir') || (!r && tem('equipe.aprovar')));
       if (p && p.id === D.eu) throw new Error('Você não pode alterar o seu próprio acesso.');
-      if (p && p.coordenador && !coord()) throw new Error('Só a Coordenação Geral altera o acesso de um coordenador.');
+      if (!coord() && !soPol(p)) throw new Error('Só a Coordenação Geral altera o acesso de quem tem cargo ou é da equipe de cursos.');
       if (r) r.status = status; if (p) p.status = status; return { ok: true };
     }),
     pessoaRedefinirSenha: (rid) => op(() => {
       exige(tem('pessoas.gerir') || tem('ro.gerir')); const p = D.perfis.find(x => x.ro_id === rid);
-      if (p && p.coordenador && !coord()) throw new Error('Só a Coordenação Geral redefine a senha de um coordenador.');
+      if (!coord() && !soPol(p)) throw new Error('Só a Coordenação Geral redefine a senha de quem tem cargo ou é da equipe de cursos.');
       if (p && p.id === D.eu) throw new Error('Para trocar a sua própria senha, peça a outro coordenador.');
       D.ro_usuarios.find(x => x.id === rid).reentrada_liberada = true; return { ok: true };
     }),

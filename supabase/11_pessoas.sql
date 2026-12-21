@@ -229,18 +229,19 @@ begin
   select id into pid from perfis where ro_id = u.id;
   if pid is null then
     em := public.email_policial(u.passaporte);
-    -- conta com o e-mail interno que perdeu a ligação: só religa se não tiver cargo nenhum
-    select p.id into pid from auth.users au join perfis p on p.id = au.id
-     where lower(au.email) = em and p.ro_id is null;
+    -- já existe uma conta com o e-mail interno, sem ligação (criada por fora ou de um cadastro apagado):
+    -- nunca religa, porque quem a criou pode estar com a sessão aberta. Sem cargo nem aula, é apagada
+    -- (com as sessões) e o site cria outra; com cargo ou aula, fica para a Coordenação (Pessoas → Unir).
+    select au.id into pid from auth.users au where lower(au.email) = em;
     if pid is not null then
       if exists (select 1 from perfis where id = pid and (coordenador or cargo_id is not null))
-         or exists (select 1 from membros where perfil_id = pid) then
-        return jsonb_build_object('email', null, 'conta_nova', false); -- a Coordenação resolve em Pessoas → Unir
+         or exists (select 1 from membros where perfil_id = pid)
+         or exists (select 1 from turmas where instrutor_id = pid or auxiliar_id = pid) then
+        return jsonb_build_object('email', null, 'conta_nova', false);
       end if;
-      update perfis set ro_id = u.id, status = case when u.status = 'ATIVO' then 'ATIVO' else 'BLOQUEADO' end where id = pid;
-    else
-      return jsonb_build_object('email', em, 'conta_nova', true);
+      delete from auth.users where id = pid;
     end if;
+    return jsonb_build_object('email', em, 'conta_nova', true);
   end if;
   update auth.users set encrypted_password = extensions.crypt(public.senha_auth(p_senha), extensions.gen_salt('bf', 10)), updated_at = now()
    where id = pid;
@@ -311,6 +312,14 @@ begin
 end $$;
 
 -- bloquear / desbloquear (vale para a plataforma inteira) — também aprova conta antiga PENDENTE
+-- sem ser da Coordenação, só se mexe em quem é só policial (sem cargo, sem área de cursos):
+-- senão, redefinir a senha de alguém com cargo e se cadastrar antes dele daria o cargo a outra pessoa
+create or replace function public.so_policial(p uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p is null or not exists (select 1 from perfis x where x.id = p and (x.coordenador or x.cargo_id is not null
+                                  or exists (select 1 from membros m where m.perfil_id = x.id)));
+$$;
+
 create or replace function public.pessoa_situacao(p_perfil uuid, p_ro uuid, p_status text) returns json
 language plpgsql security definer set search_path = public as $$
 declare pf perfis; rid uuid := p_ro;
@@ -324,7 +333,7 @@ begin
     raise exception 'Seu cargo não inclui bloquear ou desbloquear acessos.';
   end if;
   if pf.id = auth.uid() then raise exception 'Você não pode alterar o seu próprio acesso.'; end if;
-  if pf.coordenador and not public.eu_coord() then raise exception 'Só a Coordenação Geral altera o acesso de um coordenador.'; end if;
+  if not public.eu_coord() and not public.so_policial(pf.id) then raise exception 'Só a Coordenação Geral altera o acesso de quem tem cargo ou é da equipe de cursos.'; end if;
   rid := coalesce(rid, pf.ro_id);
   if rid is null and pf.id is null then raise exception 'Pessoa não encontrada.'; end if;
   if rid is not null then update ro_usuarios set status = p_status where id = rid; end if;
@@ -342,7 +351,7 @@ begin
     raise exception 'Seu cargo não inclui redefinir senhas.';
   end if;
   select * into pf from perfis where ro_id = p_ro;
-  if pf.coordenador and not public.eu_coord() then raise exception 'Só a Coordenação Geral redefine a senha de um coordenador.'; end if;
+  if not public.eu_coord() and not public.so_policial(pf.id) then raise exception 'Só a Coordenação Geral redefine a senha de quem tem cargo ou é da equipe de cursos.'; end if;
   if pf.id = auth.uid() then raise exception 'Para trocar a sua própria senha, peça a outro coordenador.'; end if;
   update ro_usuarios set reentrada_liberada = true where id = p_ro;
   if not found then raise exception 'Cadastro não encontrado.'; end if;

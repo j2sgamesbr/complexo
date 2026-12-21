@@ -44,7 +44,7 @@ supabase/                arquivos do banco, em ordem
    9. `supabase/09_central.sql`: BPE Central, a cópia do Discord enviada pelo bot (`central_conteudo` para o site e `central_sincronizar` para o bot). No final do arquivo está o comando que grava o **hash** do token do bot.
    10. `supabase/10_central_visibilidade.sql`: a Coordenação Geral escolhe o que aparece na BPE Central (`central_ocultos`, `central_gestao`).
    11. `supabase/11_pessoas.sql`: conta única (cadastro do policial + conta de login ligadas por `perfis.ro_id`), cargos da plataforma (`perfis_permissao.escopo = 'PLATAFORMA'`, `perfis.cargo_id`) e as funções da tela Pessoas.
-   12. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
+   12. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado, reaplica as colunas protegidas (chave e senha do cadastro, Central) e fecha as funções auxiliares para visitantes. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
    Todos podem ser rodados de novo sem perder dados. Ao rodar de novo, mantenha a ordem.
 3. **Authentication → Sign In / Providers → Email**:
@@ -166,7 +166,7 @@ Clicar num aviso abre o item no editor. É a forma recomendada de revisar um cur
 
 - **Uma conta só:** passaporte e senha, na página inicial. Todo cadastro novo é **policial**: BPE Central, Gerador de R.O. e Eventos.
 - **Pessoas** (menu Plataforma; só a Coordenação Geral e quem ela der um cargo com "Ver as pessoas"): todos os cadastros numa lista, com filtros (com cargo, policiais, bloqueados, contas antigas). A ficha de cada pessoa tem:
-  - **Acesso:** bloquear ou desbloquear (vale para a plataforma inteira) e **Redefinir senha**;
+  - **Acesso:** bloquear ou desbloquear (vale para a plataforma inteira) e **Redefinir senha**. Quem não é da Coordenação só faz isso com quem é só policial (sem cargo e fora das áreas de cursos);
   - **Cargo na plataforma** (só a Coordenação Geral): Policial, **Coordenação Geral** (pede confirmação) ou um cargo da plataforma;
   - **Equipe de instrução:** o perfil em cada área de cursos (o mesmo da tela Equipe);
   - **Unir** conta antiga e **Excluir** (Coordenação Geral).
