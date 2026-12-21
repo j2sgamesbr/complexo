@@ -116,6 +116,7 @@ O **login do policial** é o cadastro do Gerador de R.O. (patente, passaporte, n
 - `eventos.validar`: confere cada registro (Validar, Recusar com motivo, Desfazer).
 - Ranking só com registros validados. Critério por evento: mais detidos (desempate: mais R.O.s) ou mais R.O.s (desempate: mais detidos); empate total: quem chegou primeiro.
 - Exporta a planilha (CSV) dos registros e do ranking para a conferência final.
+- **Gerar postagem:** texto para o Discord com prévia, no mesmo editor do anúncio dos cursos. Três modelos: lançamento, parcial do ranking e resultado final. Variáveis como `{evento}`, `{inicio_discord}`, `{fim_relativo}`, `{premiacao}`, `{regras}`, `{ranking}` (5 primeiros, só validados) e `{link}`. O texto editado fica guardado no navegador de quem editou; é copiar e colar no Discord da polícia.
 - A Coordenação Geral tem as duas permissões. Para outras pessoas, dê em **Perfis de permissão** ou no ajuste individual da Equipe.
 
 ## Prévia do aluno

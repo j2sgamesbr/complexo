@@ -542,3 +542,6 @@ tr.sou-eu td { background: var(--gold-soft); }
 .abas a { padding: 10px 14px; font-weight: 700; font-size: .92rem; color: var(--muted); text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; }
 .abas a:hover { color: var(--ink); }
 .abas a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--gold); }
+.sheet .seg { flex-wrap: wrap; border-radius: 14px; }
+.sheet { grid-template-columns: minmax(0, 1fr); }
+.ev-gestao .seg { flex-wrap: wrap; border-radius: 14px; } .ev-gestao .panel > * { min-width: 0; }

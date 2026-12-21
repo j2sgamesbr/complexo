@@ -486,11 +486,11 @@ async function telaProgramar(app, _id, q) {
 }
 
 /* ============================================================== turma */
-function editorAnuncio({ valor, vars, nomes, onInput }) {
-  const ta = el('textarea', { spellcheck: 'true', 'aria-label': 'Texto do anúncio' }); ta.value = valor || '';
+function editorAnuncio({ valor, vars, nomes, onInput, variaveis = VARIAVEIS, fill = preencher, rotulo = 'Texto do anúncio' }) {
+  const ta = el('textarea', { spellcheck: 'true', 'aria-label': rotulo }); ta.value = valor || '';
   const prev = el('div', { class: 'dc-corpo' }), conta = el('div', { class: 'conta' });
   const atual = () => {
-    const txt = vars ? preencher(ta.value, vars) : ta.value;
+    const txt = vars ? fill(ta.value, vars) : ta.value;
     prev.innerHTML = renderDiscord(txt, nomes);
     conta.textContent = `${txt.length} / 2000 caracteres`; conta.classList.toggle('estouro', txt.length > 2000);
     if (onInput) onInput(ta.value);
@@ -498,7 +498,7 @@ function editorAnuncio({ valor, vars, nomes, onInput }) {
   ta.addEventListener('input', atual);
   const tools = el('div', { class: 'tools', role: 'toolbar', 'aria-label': 'Formatação do Discord' },
     FERRAMENTAS.map(f => f.sep ? el('span', { class: 'sep' }) : el('button', { type: 'button', title: f.d, 'aria-label': f.d, style: f.css || null, text: f.t, onclick: () => aplicar(ta, f) })));
-  const selVar = el('select', { 'aria-label': 'Inserir variável' }, opt('', '+ variável'), VARIAVEIS.map(([v, d]) => opt(v, `${v} — ${d}`)));
+  const selVar = el('select', { 'aria-label': 'Inserir variável' }, opt('', '+ variável'), variaveis.map(([v, d]) => opt(v, `${v} — ${d}`)));
   selVar.addEventListener('change', () => { if (selVar.value) aplicar(ta, { ins: selVar.value }); selVar.value = ''; });
   const selEmo = el('select', { 'aria-label': 'Inserir emoji' }, opt('', '+ emoji'), EMOJIS.map(e => opt(e, e)));
   selEmo.addEventListener('change', () => { if (selEmo.value) aplicar(ta, { ins: selEmo.value }); selEmo.value = ''; });
@@ -510,7 +510,7 @@ function editorAnuncio({ valor, vars, nomes, onInput }) {
       el('div', { class: 'dc' }, el('div', { class: 'dc-autor' }, el('div', { class: 'dc-av' }, el('img', { src: 'img/brasao-96.png', alt: '' })),
         el('div', { class: 'dc-corpo', style: { margin: 0 } }, el('div', { class: 'dc-nome' }, 'Plataforma BPE', el('span', { class: 'bot', text: 'APP' }), el('small', { text: `Hoje às ${fmtHora(agora)}` })), prev)))));
   atual();
-  return { box, ta, texto: () => (vars ? preencher(ta.value, vars) : ta.value), atualizar: atual };
+  return { box, ta, texto: () => (vars ? fill(ta.value, vars) : ta.value), atualizar: atual };
 }
 function modelosPara(t) {
   const a = areaDaTurma(t);
@@ -1781,6 +1781,7 @@ async function telaEventoGestao(app, e, gere) {
     const prox = { RASCUNHO: ['ATIVO', 'Ativar evento', 'Ativar o evento? Ele aparece na página inicial e os policiais já podem registrar R.O.s (a partir do início).'], ATIVO: ['ENCERRADO', 'Encerrar evento', 'Encerrar o evento? Ninguém mais consegue registrar; o ranking continua visível por 30 dias.'], ENCERRADO: ['ATIVO', 'Reabrir', 'Reabrir o evento? Os policiais voltam a poder registrar enquanto estiver no prazo.'] }[e.status];
     acoes.append(el('button', { class: 'btn ' + (e.status === 'ATIVO' ? 'danger' : 'acc'), type: 'button', text: prox[1], onclick: (ev) => confirmar(ev.target.closest('.head'), prox[2], prox[1], async () => { await db.salvarEvento({ ...e, status: prox[0] }); toast('Evento atualizado'); telaPublica('evento'); }) }));
   }
+  acoes.append(el('button', { class: 'btn acc', type: 'button', text: 'Gerar postagem', title: 'Texto para o Discord, com prévia: lançamento, parcial do ranking ou resultado', onclick: () => postagemEvento(e, regs) }));
   acoes.append(el('button', { class: 'btn ghost', type: 'button', text: 'Exportar registros', title: 'Planilha (CSV) com todos os registros, para conferência', onclick: () => baixarCSV(`evento-${nomeArquivo(e)}-registros.csv`,
     ['Nº do R.O.', 'Data da ocorrência', 'Local', 'Detidos', 'Passaporte', 'Patente', 'Nome', 'Link das fotos', 'Observação', 'Situação', 'Motivo', 'Conferido por', 'Conferido em', 'Registrado em'],
     regs.map(r => [r.numero_ro, new Date(r.quando).toLocaleString('pt-BR'), r.local, r.detidos, r.passaporte, r.patente, r.nome, r.link_fotos, r.observacao, REG_ST[r.status][1], r.motivo, r.conferido_por ? nomeP(r.conferido_por) : '', r.conferido_em ? new Date(r.conferido_em).toLocaleString('pt-BR') : '', new Date(r.criado_em).toLocaleString('pt-BR')])) }),
@@ -1820,6 +1821,90 @@ async function telaEventoGestao(app, e, gere) {
       el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['R.O.', 'Policial', 'Ocorrência', 'Detidos', 'Fotos', 'Situação', ''].map(h => el('th', { text: h })))), tb)));
   };
   desenhar();
+}
+
+/* ------------------------------------------- eventos: postagem para o Discord */
+const EV_VARS = [
+  ['{evento}', 'Nome do evento'], ['{regiao}', 'Região (ex.: Bahamas)'],
+  ['{inicio}', 'Início por extenso (ex.: sábado, 20/12/2026 às 18:00)'], ['{fim}', 'Fim por extenso'],
+  ['{inicio_discord}', 'Início no fuso de cada um (o Discord mostra)'], ['{fim_discord}', 'Fim no fuso de cada um'],
+  ['{inicio_relativo}', '"em 2 dias" até o início, o Discord atualiza'], ['{fim_relativo}', '"em 3 dias" até o fim, o Discord atualiza'],
+  ['{premiacao}', 'Premiação'], ['{regras}', 'Regras do evento'], ['{criterio}', 'Como o ranking é contado'],
+  ['{link}', 'Link da página do evento na plataforma'], ['{ranking}', 'Ranking (5 primeiros, só validados)'],
+  ['{total_ros}', 'Total de R.O.s validados'], ['{total_detidos}', 'Total de detidos validados'], ['{participantes}', 'Quantos policiais registraram'],
+];
+const ABR_PAT = (p) => ABR_RO[p] || p;
+function preencherEvento(modelo, v) {
+  const e = v.evento, ini = new Date(e.inicio), fim = new Date(e.fim), ui = Math.floor(ini / 1000), uf = Math.floor(fim / 1000);
+  const rk = rankingDe(e, v.regs), val = v.regs.filter(r => r.status === 'VALIDADO');
+  const un = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const map = {
+    evento: e.nome, regiao: e.regiao, inicio: `${fmtData(ini)} às ${fmtHora(ini)}`, fim: `${fmtData(fim)} às ${fmtHora(fim)}`,
+    inicio_discord: `<t:${ui}:F>`, fim_discord: `<t:${uf}:F>`, inicio_relativo: `<t:${ui}:R>`, fim_relativo: `<t:${uf}:R>`,
+    premiacao: e.premiacao || 'a definir', regras: e.descricao || '', criterio: e.criterio === 'ROS' ? 'mais R.O.s validados; empate por detidos' : 'mais detidos nos R.O.s validados; empate por número de R.O.s',
+    link: v.link, total_ros: String(val.length), total_detidos: String(val.reduce((s, r) => s + r.detidos, 0)), participantes: String(new Set(v.regs.map(r => r.passaporte)).size),
+    ranking: rk.length ? rk.slice(0, 5).map(x => `${medalha(x.pos)} **${ABR_PAT(x.patente)} ${x.nome}** · ${un(x.detidos, 'detido', 'detidos')} em ${un(x.ros, 'R.O.', 'R.O.s')}`).join('\n') : '_Ainda não há R.O.s validados._',
+  };
+  return String(modelo || '').replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m));
+}
+const EV_MODELOS = {
+  lancamento: ['Lançamento do evento', `# 🚓 {evento}
+**Batalhão de Polícia Estadual · Evento em {regiao}**
+
+🗓️ **Começa:** {inicio_discord} ({inicio_relativo})
+🏁 **Termina:** {fim_discord}
+🏆 **Premiação:** {premiacao}
+
+{regras}
+
+📋 **Como participar:** patrulhe em {regiao}, gere o R.O. no tablet e registre o número na plataforma:
+➡️ {link}
+-# Entre com o mesmo cadastro do Gerador de R.O. (passaporte e senha). Na primeira vez, o cadastro é criado na hora. Ranking: {criterio}.`],
+  parcial: ['Parcial do ranking', `# 📊 Parcial · {evento}
+Como está o ranking até agora:
+
+{ranking}
+
+⏰ O evento termina {fim_relativo}. Ainda dá tempo!
+➡️ Registre seus R.O.s: {link}
+-# Só contam os R.O.s validados pela Coordenação. Até agora: {total_ros} R.O.s, {total_detidos} detidos e {participantes} policiais participando.`],
+  resultado: ['Resultado final', `# 🏆 Resultado · {evento}
+Obrigado a todos que patrulharam em {regiao}!
+
+{ranking}
+
+🎁 **Premiação:** {premiacao}
+-# Ranking final com os R.O.s validados pela Coordenação: {total_ros} R.O.s, {total_detidos} detidos e {participantes} policiais participando.`],
+};
+// o texto editado fica guardado neste navegador, por evento e por tipo de postagem
+const chaveModeloEv = (id, tipo) => `bpe_ev_post_${id}_${tipo}`;
+function postagemEvento(e, regs) {
+  const link = new URL('#/evento', location.href.split('#')[0]).href;
+  const agora = Date.now();
+  let tipo = agora > new Date(e.fim).getTime() || e.status === 'ENCERRADO' ? 'resultado' : agora < new Date(e.inicio).getTime() || !regs.some(r => r.status === 'VALIDADO') ? 'lancamento' : 'parcial';
+  const lerModelo = (t) => { try { return localStorage.getItem(chaveModeloEv(e.id, t)) || EV_MODELOS[t][1]; } catch (_) { return EV_MODELOS[t][1]; } };
+  const vars = { evento: e, regs, link };
+  const lugar = el('div');
+  let ed = null;
+  const montar = () => {
+    ed = editorAnuncio({ valor: lerModelo(tipo), vars, variaveis: EV_VARS, fill: preencherEvento, rotulo: 'Texto da postagem',
+      onInput: (v) => { try { if (v === EV_MODELOS[tipo][1]) localStorage.removeItem(chaveModeloEv(e.id, tipo)); else localStorage.setItem(chaveModeloEv(e.id, tipo), v); } catch (_) {} } });
+    lugar.replaceChildren(ed.box);
+    seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === tipo)));
+  };
+  const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Tipo de postagem' }, Object.entries(EV_MODELOS).map(([k, [t]]) =>
+    el('button', { type: 'button', 'data-t': k, text: t, onclick: () => { tipo = k; montar(); } })));
+  abrirSheet(
+    el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Postagem para o Discord' }), el('h2', { text: e.nome })), seg),
+    el('p', { class: 'small muted', text: 'Edite o texto à esquerda e confira a prévia à direita. As variáveis entre chaves são trocadas pelos dados do evento; o ranking usa só os R.O.s validados. Copie e cole no canal do Discord da polícia. O texto editado fica guardado neste navegador.' }),
+    lugar,
+    el('div', { class: 'row' },
+      el('button', { class: 'btn acc', type: 'button', text: 'Copiar texto', onclick: () => { const t = ed.texto(); if (t.length > 2000) toast('Atenção: passou de 2000 caracteres, o Discord não aceita.'); copiar(t); } }),
+      el('button', { class: 'btn ghost', type: 'button', text: 'Copiar o link do evento', onclick: () => copiar(link) }),
+      el('button', { class: 'btn ghost', type: 'button', text: 'Voltar ao modelo padrão', onclick: () => { try { localStorage.removeItem(chaveModeloEv(e.id, tipo)); } catch (_) {} montar(); } }),
+      el('button', { class: 'btn ghost', type: 'button', text: 'Fechar', style: { marginLeft: 'auto' }, onclick: fecharSheet })));
+  $('#sheet-in').classList.add('largo');
+  montar();
 }
 
 function recusarRegistro(r, fn) {
