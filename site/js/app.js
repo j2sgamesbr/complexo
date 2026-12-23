@@ -1841,7 +1841,7 @@ async function telaCentral(box) {
     atual = t; history.replaceState(null, '', `#/central/${sec[0]}/${t.id}`);
     lista.querySelectorAll('a').forEach(a => a.setAttribute('aria-current', a.dataset.id === t.id ? 'page' : 'false'));
     leitura.replaceChildren(el('h2', { class: 'cx-titulo', text: comPino(t) }),
-      modoGerir && !oc.has(sec[0]) ? el('div', { class: 'cx-barra' + (oc.has(t.id) ? ' off' : '') }, el('span', {}, el('b', { text: 'Tópico' }), oc.has(t.id) ? ': oculto inteiro para os policiais.' : ': aparece para os policiais.'), chave('topico', t.id, oc.has(t.id), 'o tópico inteiro')) : null,
+      modoGerir && !oc.has(sec[0]) ? el('div', { class: 'cx-barra' + (oc.has(t.id) ? ' off' : '') }, el('span', {}, el('b', { text: 'Tópico' }), oc.has(t.id) ? ': oculto inteiro para os policiais.' : ': aparece para os policiais.'), chave('topico', t.id, oc.has(t.id), 'o tópico inteiro')) : '',
       ...t.msgs.map(msgDe));
     if (rolar && matchMedia('(max-width: 860px)').matches) leitura.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
