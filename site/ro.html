@@ -70,6 +70,11 @@
   button.pri{background:linear-gradient(180deg,#e2c06a,#b48a2c);border-color:#b48a2c;color:var(--on-gold);font-weight:800}
   button.pri:hover{filter:brightness(1.07)}
   button.ghost{background:transparent}
+  #btnInicio{display:inline-flex;align-items:center;gap:4px;color:var(--txt);text-decoration:none;border:1px solid var(--line-2);border-radius:8px;padding:7px 13px;min-height:36px;box-sizing:border-box;font:600 13.5px/1.2 var(--f-body)}
+  #btnInicio:hover{border-color:var(--gold)}
+  .escP{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,170px) 34px;gap:6px;align-items:center;margin:5px 0}
+  .escP select{min-height:36px}
+  .escCarro{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:6px}
   button.sm{padding:4px 10px;min-height:30px;font-size:12.5px}
   button.perigo{color:var(--bad)}
   button.lnk{all:unset;cursor:pointer;color:var(--gold-ink);text-decoration:underline;font-weight:700}
@@ -261,6 +266,9 @@
     .regR{grid-template-columns:minmax(0,1fr) 34px}
     .regR input[data-rf=subs]{grid-column:1/-1;grid-row:2}
     .emoR{grid-template-columns:90px minmax(0,1fr)}
+    .escCarro{grid-template-columns:1fr 1fr}
+    .escCarro .eMod{grid-column:1/-1}
+    .escP{grid-template-columns:minmax(0,1fr) 112px 34px}
   }
 </style>
 </head>
@@ -271,8 +279,10 @@
     <label class="chip"><input type="radio" name="modelo" value="bpm"><span>1º BPM<i class="rot"> Complexo</i></span></label>
     <label class="chip"><input type="radio" name="modelo" value="bpe"><span>BPE</span></label>
     <label class="chip"><input type="radio" name="modelo" value="pm"><span>📻 PM</span></label>
+    <label class="chip"><input type="radio" name="modelo" value="esc"><span><i class="rot">🚔 </i>Escalação</span></label>
   </div>
   <div class="esp"></div>
+  <a id="btnInicio" class="ghost" href="index.html" title="Voltar à página inicial da Plataforma BPE">🏠 <span class="rot">Início</span></a>
   <button id="btnNovo" class="ghost" title="Nova ocorrência (Alt+N)">🆕 <span class="rot">Nova ocorrência</span></button>
   <button id="btnCfg" class="ghost" title="Configurações">⚙️ <span class="rot">Configurações</span></button>
 </header>
@@ -492,6 +502,35 @@
     </div>
   </section>
 </form>
+
+<form id="escF" hidden autocomplete="off" onsubmit="return false">
+  <section class="blk" id="b-escger" data-t="Ação">
+    <div class="blk-c">
+      <span class="lbl">Quantos carros dos suspeitos</span>
+      <div class="chips">
+        <label class="chip"><input type="radio" name="escN" value="1" checked><span>1 carro</span></label>
+        <label class="chip"><input type="radio" name="escN" value="2"><span>2 carros</span></label>
+        <label class="chip"><input type="radio" name="escN" value="3"><span>3 carros</span></label>
+        <label class="chip"><input type="radio" name="escN" value="4"><span>4 carros</span></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="mut fit">Rádio</span>
+        <input type="text" id="escRadio" placeholder="ex.: 908" style="max-width:120px">
+        <span class="mut fit">Ação</span>
+        <input type="text" id="escAcao" placeholder="Opcional (ex.: Fleeca da Praça)">
+      </div>
+    </div>
+  </section>
+  <div id="escCarros"></div>
+  <section class="blk" id="b-escmsg" data-t="Mensagem">
+    <div class="blk-c">
+      <div class="mut">Cole no chat da polícia: <b>T</b>, depois <code>/pm</code> e a mensagem. Tudo numa mensagem só:</div>
+      <div class="prev"><code id="escPrevTudo"></code><button type="button" class="sm" data-copy="escTudo">📋 Copiar</button></div>
+      <div class="mut" id="escUmPorVez" style="margin-top:10px">Se ficar grande demais para o chat, mande um carro por vez:</div>
+      <div id="escPrevCarros"></div>
+    </div>
+  </section>
+</form>
 </main>
 
 <section class="out" aria-label="Texto pronto">
@@ -662,7 +701,7 @@ const DEF = {
     ' | Roubo ao Banco Central (Bahamas) | Banco Central sem Refém ~ Banco Central com Refém sem Fuga ~ Banco Central com Refém e Fuga | roubo ao Banco Central | Bahamas | Banco Central | Bandidos: 10 · Policiais: 14 · Rifle obrigatório · Negociação obrigatória · Refém opcional · Proibido metrô · Máx. 6 no salão / 4 na parte de baixo',
     ' | Roubo ao Museu | | roubo ao Museu | Bahamas | Museu | Bandidos: 10 · Policiais: 15 · Rifle obrigatório · Confronto direto · Sem refém · Máx. 5 no 2º andar'
   ].join('\n'),
-  unid: {bpm: 'RP, P2, BOPE, GAM, RECOM, SSI, DPJM, GTM, GAR, Penal', bpe: 'SWAT, ASU'},
+  unid: {bpm: 'RP, P2, BOPE, GAM, RECOM, SSI, DPJM, GTM, GAR, Penal', bpe: 'Interceptor, ASU, GTM, SWAT'},
   unidSel: {bpm: '', bpe: ''},
   reg: 'Complexo\nBahamas: Jersey, Manhattan, Brooklyn, Bohan, Ilha do Pedágio, Ilha do Cemitério',
   penaUnid: 'meses',
@@ -958,6 +997,7 @@ function renderUnid(){
   const sel = lista.includes(cfg.unidSel[k]) ? cfg.unidSel[k] : '';
   $('#unidBox').innerHTML = chip('unid', '', 'Sem unidade') + lista.map(u => chip('unid', u, esc(u))).join('');
   document.querySelector(`input[name=unid][value="${esc(sel)}"]`).checked = true;
+  if ($('#dlPolEsc')) renderEscListas();
 }
 const unidade = () => radio('unid') || '';
 function renderParc(){
@@ -1086,6 +1126,7 @@ const HINTS = {
 /* ---------- montagem ---------- */
 function build(){
   if (ehPM()) { buildPM(); atualizarUI(); return; }
+  if (ehEsc()) { buildEsc(); atualizarUI(); return; }
   const modo = radio('relModo') || 'auto';
   if (modo === 'auto') $('#relato').value = relatoAuto();
   $('#modoHint').textContent = HINTS[modo];
@@ -1202,13 +1243,92 @@ function buildPM(){
   $('#out').value = t[radio('pmTipo')] || t.qru;
   $('#cnt').innerHTML = `<span class="mut">${[...$('#out').value].length} caracteres</span>`;
 }
+/* ---------- Escalação de ação: quem acompanha cada carro dos suspeitos (mensagem para o /pm) ---------- */
+const ehEsc = () => modeloAtual() === 'esc';
+const ESC_MAX = 4;
+const nomeCurto = s => (String(s || '').split('|')[0] || '').trim();
+function opcoesUnidEsc(sel){
+  const bpe = listaUnid('bpe'), bpm = listaUnid('bpm');
+  const grp = (rot, l) => l.length ? `<optgroup label="${esc(rot)}">${l.map(u => `<option${u === sel ? ' selected' : ''}>${esc(u)}</option>`).join('')}</optgroup>` : '';
+  const fora = sel && !bpe.includes(sel) && !bpm.includes(sel) ? `<option selected>${esc(sel)}</option>` : '';
+  return `<option value="">Unidade</option>${fora}${grp('BPE', bpe)}${grp('1º BPM Complexo', bpm.filter(u => !bpe.includes(u)))}`;
+}
+const linhaPolEsc = () => `<div class="escP"><input type="text" class="pNome" list="dlPolEsc" placeholder="Nome do policial" aria-label="Nome do policial"><select class="pUnid" aria-label="Unidade do policial">${opcoesUnidEsc('')}</select><button type="button" class="sm" data-escdel title="Tirar este policial" aria-label="Tirar este policial">✕</button></div>`;
+const linhasPolEsc = () => linhaPolEsc().repeat(3);
+function montarCarrosEsc(){
+  $('#escCarros').innerHTML = Array.from({length: ESC_MAX}, (_, i) => `
+  <section class="blk" id="b-esc${i + 1}" data-t="Carro ${i + 1}"${i ? ' hidden' : ''}>
+    <div class="blk-c">
+      <div class="escCarro">
+        <input type="text" class="eMod" placeholder="Veículo (ex.: R34)" aria-label="Veículo do carro ${i + 1}">
+        <input type="text" class="eCor" placeholder="Cor" aria-label="Cor do carro ${i + 1}">
+        <input type="text" class="ePlaca" placeholder="Placa" aria-label="Placa do carro ${i + 1}">
+      </div>
+      <span class="lbl">Quem acompanha este carro</span>
+      <div class="ePol">${linhasPolEsc()}</div>
+      <button type="button" class="sm fit" data-escadd>+ Policial</button>
+    </div>
+  </section>`).join('') + '<datalist id="dlPolEsc"></datalist>';
+}
+function renderEscListas(){   // nomes sugeridos e unidades (BPE e Complexo, das ⚙️ Configurações)
+  const nomes = [...new Set([nomeCurto(cfg.nome), ...cfg.parceiros.map(nomeCurto), ...Object.keys(ui.escUnid || {})].filter(Boolean))];
+  $('#dlPolEsc').innerHTML = nomes.map(n => `<option value="${esc(n)}">`).join('');
+  document.querySelectorAll('#escCarros .pUnid').forEach(s => { s.innerHTML = opcoesUnidEsc(s.value); });
+}
+function carrosEsc(){
+  const n = Math.min(ESC_MAX, +(radio('escN') || 1));
+  return [...document.querySelectorAll('#escCarros .blk')].slice(0, n).map(b => ({
+    mod: b.querySelector('.eMod').value.trim(), cor: b.querySelector('.eCor').value.trim(), placa: b.querySelector('.ePlaca').value.trim(),
+    pol: [...b.querySelectorAll('.escP')].map(r => ({nome: r.querySelector('.pNome').value.trim(), unid: r.querySelector('.pUnid').value})).filter(p => p.nome)
+  }));
+}
+function textosEsc(){
+  const cs = carrosEsc(), up = s => s.toUpperCase();
+  const acao = $('#escAcao').value.trim(), radioN = $('#escRadio').value.trim();
+  const ini = 'ESCALAÇÃO' + (acao ? ' ' + up(acao) : '');
+  const fim = radioN ? `RÁDIO: ${radioN}` : '';
+  const carro = (c, i) => {
+    const v = [up(c.mod), up(c.cor), c.placa ? 'PLACA ' + up(c.placa) : ''].filter(Boolean).join(' ');
+    const pol = c.pol.map(p => p.nome + (p.unid ? ` (${p.unid})` : '')).join(', ') || 'a definir';
+    return `CARRO ${i + 1}${v ? ' - ' + v : ''}: ${pol}`;
+  };
+  const t = {escTudo: [ini, ...cs.map(carro), fim].filter(Boolean).join(' | ')};
+  cs.forEach((c, i) => { t['esc' + (i + 1)] = [ini, carro(c, i), fim].filter(Boolean).join(' | '); });
+  return t;
+}
+function buildEsc(){
+  const t = textosEsc(), n = carrosEsc().length;
+  document.querySelectorAll('#escCarros .blk').forEach((b, i) => { b.hidden = i >= n; });
+  $('#escPrevTudo').textContent = t.escTudo;
+  $('#escPrevCarros').innerHTML = n > 1
+    ? Array.from({length: n}, (_, i) => `<div class="prev"><code>${esc(t['esc' + (i + 1)])}</code><button type="button" class="sm" data-copy="esc${i + 1}">📋 Carro ${i + 1}</button></div>`).join('')
+    : '';
+  $('#escUmPorVez').hidden = n < 2;
+  $('#out').value = t.escTudo;
+  $('#cnt').innerHTML = `<span class="mut">${[...t.escTudo].length} caracteres</span>`;
+}
+function faltaEsc(){
+  const f = [];
+  if (!carrosEsc().some(c => c.pol.length)) f.push(['policiais', 'b-esc1']);
+  if (!$('#escRadio').value.trim()) f.push(['rádio', 'b-escger']);
+  return f;
+}
+function limparEsc(){
+  $('#escF').reset();
+  document.querySelectorAll('#escCarros .ePol').forEach(p => { p.innerHTML = linhasPolEsc(); });
+  $('#escRadio').value = cfg.radio || '';
+  renderEscListas();
+}
+
 function aplicarModo(){
-  const pm = ehPM();
-  $('#f').hidden = pm; $('#pmF').hidden = !pm; $('#sepRow').hidden = pm;
-  $('#btnCopy').textContent = pm ? '📋 Copiar mensagem' : '📋 Copiar relatório';
-  $('#btnNovo').innerHTML = pm ? '🆕 <span class="rot">Limpar PM</span>' : '🆕 <span class="rot">Nova ocorrência</span>';
-  $('#btnNovo').title = (pm ? 'Limpar PM' : 'Nova ocorrência') + ' (Alt+N)';
-  $('#mobOutRot').textContent = pm ? '📄 Mensagem' : '📄 Relatório';
+  const pm = ehPM(), es = ehEsc(), ro = !pm && !es;
+  $('#f').hidden = !ro; $('#pmF').hidden = !pm; $('#escF').hidden = !es; $('#sepRow').hidden = !ro;
+  $('#b-unid').hidden = es;   // na escalação a unidade vai em cada policial
+  $('#btnCopy').textContent = ro ? '📋 Copiar relatório' : es ? '📋 Copiar escalação' : '📋 Copiar mensagem';
+  const rotNovo = ro ? 'Nova ocorrência' : es ? 'Limpar escalação' : 'Limpar PM';
+  $('#btnNovo').innerHTML = `🆕 <span class="rot">${rotNovo}</span>`;
+  $('#btnNovo').title = rotNovo + ' (Alt+N)';
+  $('#mobOutRot').textContent = ro ? '📄 Relatório' : '📄 Mensagem';
 }
 async function copiarTexto(txt){
   try { await navigator.clipboard.writeText(txt); }
@@ -1219,9 +1339,11 @@ async function copiar(){
   build();
   const txt = $('#out').value;
   await copiarTexto(txt);
-  if (!ehPM()) lembrarOcc();
+  if (!ehPM() && !ehEsc()) lembrarOcc();
   const falta = [];
-  if (ehPM()) {
+  if (ehEsc()) {
+    falta.push(...faltaEsc().map(([t]) => t));
+  } else if (ehPM()) {
     if (!cfg.nome) falta.push('seu nome (⚙️)');
   } else {
     if (!getOcc()) falta.push('ocorrência');
@@ -1235,6 +1357,7 @@ async function copiar(){
   t.classList.add('on'); setTimeout(() => t.classList.remove('on'), falta.length ? 3500 : 1600);
 }
 function novo(){
+  if (ehEsc()) { limparEsc(); build(); return; }
   if (ehPM()) {
     const r = pmReg(); $('#pmF').reset(); $('#pmRadio').value = cfg.radio || '';
     document.querySelector(`input[name=pmReg][value=${r}]`).checked = true; renderUnid(); build(); return;
@@ -1256,10 +1379,14 @@ const setModo = m => { document.querySelector(`input[name=relModo][value=${m}]`)
 document.addEventListener('click', e => {
   const cp = e.target.closest('[data-copy]');
   if (cp) {
-    const t = textosPM()[cp.dataset.copy];
+    const k = cp.dataset.copy, t = (k.startsWith('esc') ? textosEsc() : textosPM())[k];
     copiarTexto(t).then(() => { const s = $('#toast'); s.textContent = 'Copiado! Cole no jogo com Ctrl+V'; s.style.background = 'var(--ok)'; s.classList.add('on'); setTimeout(() => s.classList.remove('on'), 1600); });
     return;
   }
+  const ea = e.target.closest('[data-escadd]');
+  if (ea) { const box = ea.parentNode.querySelector('.ePol'); box.insertAdjacentHTML('beforeend', linhaPolEsc()); renderEscListas(); box.lastElementChild.querySelector('.pNome').focus(); build(); return; }
+  const ed = e.target.closest('[data-escdel]');
+  if (ed) { const box = ed.closest('.ePol'); ed.parentNode.remove(); if (!box.children.length) { box.innerHTML = linhaPolEsc(); renderEscListas(); } build(); return; }
   const b = e.target.closest('[data-cp]');
   if (b) { addCrime(b.dataset.cp); build(); return; }
   const r = e.target.closest('[data-sel]');
@@ -1284,7 +1411,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'cpBusca') { renderCPGrid(); renderSel(); return; }
   if (e.target.id === 'relato' && radio('relModo') === 'auto') setModo('editar');
   if (e.target.id === 'iniDet') delete e.target.dataset.auto;
-  if (e.target.id === 'pmRadio') { cfg.radio = e.target.value.trim(); saveCfg(); }
+  if (e.target.id === 'pmRadio' || e.target.id === 'escRadio') { cfg.radio = e.target.value.trim(); saveCfg(); }
   if (e.target.id && e.target.id.startsWith('itd_')) $('#it_' + e.target.id.slice(4)).checked = !!e.target.value.trim() || $('#it_' + e.target.id.slice(4)).checked;
   if (e.target.id === 'fiancaVal' && e.target.value.trim()) document.querySelector('input[name=fianca][value=sim]').checked = true;
   if (e.target.id === 'alvaraDet' && e.target.value.trim()) document.querySelector('input[name=alvara][value=sim]').checked = true;
@@ -1315,6 +1442,14 @@ document.addEventListener('change', e => {
   if (n === 'unid') { cfg.unidSel[unidKey()] = e.target.value; saveCfg(); }
   if (n === 'pmReg') { cfg.pmReg = e.target.value; saveCfg(); renderUnid(); }
   if (e.target.id === 'mesmoLocal') $('#fimBox').hidden = e.target.checked;
+  // escalação: lembra a unidade de cada policial e sugere na próxima vez
+  const linhaEsc = e.target.closest('.escP');
+  if (linhaEsc) {
+    const nome = linhaEsc.querySelector('.pNome').value.trim(), s = linhaEsc.querySelector('.pUnid');
+    ui.escUnid = ui.escUnid || {};
+    if (e.target === s && nome) { if (s.value) ui.escUnid[nome] = s.value; else delete ui.escUnid[nome]; saveUI(); }
+    if (e.target.classList.contains('pNome') && !s.value && ui.escUnid[nome]) s.innerHTML = opcoesUnidEsc(ui.escUnid[nome]);
+  }
   build();
 });
 document.addEventListener('keydown', e => {
@@ -1375,9 +1510,17 @@ const BLOCOS = {
   },
   'b-pmmsg': () => ({st: 'ok', rs: (pmReg() === 'bah' ? 'Bahamas' : 'Complexo') + ' · ' + rotulo(document.querySelector('input[name=pmTipo]:checked')).replace(/^\S+\s/, '')}),
   'b-pmqru': () => { const t = [$('#pmMod').value, $('#pmCor').value, $('#pmPlaca').value.toUpperCase()].map(s => s.trim()).filter(Boolean).join(' '); return {st: t ? 'ok' : 'opc', rs: t || 'Veículo e QRU'}; },
-  'b-pmserv': () => ({st: cfg.nome ? 'ok' : 'falta', rs: cfg.nome ? 'Prontas para copiar' : 'Defina seu nome'})
+  'b-pmserv': () => ({st: cfg.nome ? 'ok' : 'falta', rs: cfg.nome ? 'Prontas para copiar' : 'Defina seu nome'}),
+  'b-escger': () => { const n = carrosEsc().length, r = $('#escRadio').value.trim(); return {st: r ? 'ok' : 'falta', rs: plural(n, 'carro', 'carros') + (r ? ` · rádio ${r}` : ' · falta o rádio')}; },
+  'b-escmsg': () => { const ok = !faltaEsc().length; return {st: ok ? 'ok' : 'opc', rs: ok ? 'Pronta para copiar' : 'Complete os carros e o rádio'}; }
+};
+for (let i = 1; i <= ESC_MAX; i++) BLOCOS['b-esc' + i] = () => {
+  const c = carrosEsc()[i - 1]; if (!c) return {st: 'opc', rs: ''};
+  const v = [c.mod, c.cor, c.placa.toUpperCase()].filter(Boolean).join(' ');
+  return {st: c.pol.length ? 'ok' : 'opc', rs: (v || 'Veículo') + ' · ' + (c.pol.length ? plural(c.pol.length, 'policial', 'policiais') : 'ninguém escalado')};
 };
 function pendencias(){
+  if (ehEsc()) return faltaEsc();
   if (ehPM()) return cfg.nome ? [] : [['seu nome', 'cfg']];
   const f = [], o = getOcc();
   if (!o || !o.nome) f.push(['ocorrência', 'b-occ']);
@@ -1695,12 +1838,20 @@ if ((cfg.ver || 0) < 4) {
   if (!listaUnid('bpm').some(u => norm(u) === 'rp')) cfg.unid = {...cfg.unid, bpm: ['RP', ...listaUnid('bpm')].join(', ')};
   cfg.ver = 4; saveCfg();
 }
+// migração v5: unidades do BPE (Interceptor e GTM) para a escalação
+if ((cfg.ver || 0) < 5) {
+  const bpe = listaUnid('bpe');
+  ['Interceptor', 'GTM'].forEach(u => { if (!bpe.some(x => norm(x) === norm(u))) bpe.push(u); });
+  cfg.unid = {...cfg.unid, bpe: bpe.join(', ')}; cfg.ver = 5; saveCfg();
+}
+montarCarrosEsc();
 montarBlocos();
 renderOcc(); renderReg('ini'); renderReg('fim'); renderParc(); renderItens();
 document.querySelector(`input[name=modelo][value=${cfg.modelo}]`).checked = true;
 document.querySelector(`input[name=sep][value=${cfg.sep}]`).checked = true;
 $('#compacto').checked = !!cfg.compacto;
 $('#pmRadio').value = cfg.radio || '';
+$('#escRadio').value = cfg.radio || '';
 document.querySelector(`input[name=pmReg][value=${cfg.pmReg === 'bah' ? 'bah' : 'cpx'}]`).checked = true;
 aplicarModo();
 renderUnid(); renderCPGrid(); addSusp(); agora(); build();

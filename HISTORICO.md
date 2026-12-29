@@ -186,6 +186,12 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - Quem edita um curso pode dividi-lo com outra unidade, mas só tira a própria e precisa manter pelo menos uma sua.
    - O SQL já marcou o Acompanhamento na Interceptor e a Motor Unit na GTM; os outros cursos ficaram sem unidade.
    - Testado no modo demonstração (23 cenários de unidade, mais os 44 da conta única e as telas do aluno), sem erro de JavaScript.
+   - SQL rodado e site publicado em 29/12/2026; o Jefferson já marcou as unidades das pessoas e dos cursos.
+18. **Gerador de R.O.: Escalação e botão Início** (29/12/2026).
+   - Botão **🏠 Início** no topo do gerador (volta à página inicial).
+   - Nova aba **🚔 Escalação**, ao lado do PM: de 1 a 4 carros dos suspeitos (veículo, cor e placa) e, em cada um, os policiais que acompanham, com a unidade escolhida numa lista (BPE e 1º BPM Complexo, das Configurações). Gera uma mensagem única para o chat da polícia (`/pm`), por exemplo: `ESCALAÇÃO | CARRO 1 - R34 PRETO PLACA XXX000: Antonio Marreta (ASU), Daniel Greco (Interceptor) | RÁDIO: 908`. Com mais de um carro, também dá para copiar um carro por vez. O gerador lembra a unidade de cada policial já escalado neste aparelho.
+   - As unidades do BPE no gerador passaram a ser Interceptor, ASU, GTM e SWAT (quem já usava ganhou Interceptor e GTM). O copiar da escalação conta como "mensagem" no controle de uso.
+   - Sem SQL novo. Testado no modo demonstração (18 verificações, R.O. e PM sem mudança, celular a 390 px), sem erro de JavaScript.
 
 ## 4. Decisões que valem daqui para frente
 

@@ -75,10 +75,10 @@ function registrar(tipo) {
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest('#btnCopy, [data-copy]'); if (!b) return;
-  const pm = !document.getElementById('pmF')?.hidden;
-  registrar(b.id === 'btnCopy' && !pm ? 'RELATORIO' : 'MENSAGEM');
+  const ro = !document.getElementById('f')?.hidden; // PM e Escalação contam como mensagem
+  registrar(b.id === 'btnCopy' && ro ? 'RELATORIO' : 'MENSAGEM');
 }, true);
-document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'Enter') registrar(document.getElementById('pmF')?.hidden ? 'RELATORIO' : 'MENSAGEM'); }, true);
+document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key === 'Enter') registrar(document.getElementById('f')?.hidden ? 'MENSAGEM' : 'RELATORIO'); }, true);
 
 const paraEntrada = () => { portao.innerHTML = '<div class="cx"><img src="img/brasao-96.png" alt="Brasão do BPE"><h1>Plataforma BPE</h1><p>Abrindo a tela de acesso…</p></div>'; location.replace('index.html#/?volta=ro.html'); };
 (async () => {

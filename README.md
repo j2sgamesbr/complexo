@@ -15,7 +15,7 @@ Site estático (GitHub Pages, grátis) + banco Supabase (grátis).
 - **Conteúdo dos cursos:** material de estudo, questões e critérios práticos editáveis pela supervisão e pela coordenação. Tem barra de formatação, imagens e vídeos do YouTube, histórico com restauração, duplicar curso e importação de material do Word. O conteúdo da plataforma antiga (Acompanhamento e Modulação e Mapeamento) já vem migrado, e o curso de **Pilotagem e Condução Operacional · Motor Unit** já vem com material, prova teórica e prática.
 - **Prévia do aluno:** a equipe percorre o curso como o aluno vê, do anúncio no Discord à prova e à avaliação prática, no computador ou no celular, sem gravar nada. Mostra também uma revisão automática do conteúdo.
 - **Relatórios:** indicadores, alunos por mês, aprovação por curso, instrutores, questões com mais erros, avaliação prática, histórico de cada aluno e exportação em CSV, conforme a permissão de cada um.
-- **Gerador de R.O.:** usa o acesso da Plataforma BPE (sem login próprio: quem não entrou vai para a página inicial e volta). Cada acesso e cada relatório copiado ficam registrados para a Coordenação.
+- **Gerador de R.O.:** usa o acesso da Plataforma BPE (sem login próprio: quem não entrou vai para a página inicial e volta). Cada acesso e cada relatório copiado ficam registrados para a Coordenação. Além do R.O. (Complexo e BPE), tem as mensagens do **PM** (QRU, entrada e saída de serviço) e a **Escalação** da ação (quem acompanha cada carro dos suspeitos, numa mensagem só para o `/pm`). O botão **🏠 Início** volta à página inicial.
 
 ```
 site/index.html          página inicial (#/), área do policial (#/central, #/evento) e painel da equipe (#/agenda…)
