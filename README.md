@@ -44,7 +44,8 @@ supabase/                arquivos do banco, em ordem
    9. `supabase/09_central.sql`: BPE Central, a cópia do Discord enviada pelo bot (`central_conteudo` para o site e `central_sincronizar` para o bot). No final do arquivo está o comando que grava o **hash** do token do bot.
    10. `supabase/10_central_visibilidade.sql`: a Coordenação Geral escolhe o que aparece na BPE Central (`central_ocultos`, `central_gestao`).
    11. `supabase/11_pessoas.sql`: conta única (cadastro do policial + conta de login ligadas por `perfis.ro_id`), cargos da plataforma (`perfis_permissao.escopo = 'PLATAFORMA'`, `perfis.cargo_id`) e as funções da tela Pessoas.
-   12. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado, reaplica as colunas protegidas (chave e senha do cadastro, Central) e fecha as funções auxiliares para visitantes. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
+   12. `supabase/12_unidades.sql`: unidades do BPE (Interceptor, ASU, GTM, SWAT…). Cada pessoa recebe a unidade em Pessoas e cada curso marca as unidades responsáveis; só quem é de uma delas edita o curso.
+   13. `supabase/99_permissoes.sql`: libera as tabelas para quem está logado, reaplica as colunas protegidas (chave e senha do cadastro, Central) e fecha as funções auxiliares para visitantes. Projetos novos do Supabase não fazem isso sozinhos. **Rode sempre por último**, também depois de qualquer arquivo novo.
 
    Todos podem ser rodados de novo sem perder dados. Ao rodar de novo, mantenha a ordem.
 3. **Authentication → Sign In / Providers → Email**:
@@ -191,7 +192,7 @@ O que cada pessoa pode fazer vem do **perfil de permissão** que ela tem em cada
 | Conduzir as próprias aulas | chamada, liberar conteúdo e avaliação, lançar notas nas turmas em que é instrutor ou auxiliar | ✓ | ✓ | ✓ |
 | Postar no Discord | anúncio e resultado das turmas em que é instrutor ou auxiliar | ✓ | ✓ | ✓ |
 | Ver material e avaliações | material, questões (com gabarito) e critérios práticos | ✓ | ✓ | ✓ |
-| Editar cursos | cursos, material, questões, critérios, imagens, duplicar | ✓ | — | — |
+| Editar cursos | cursos, material, questões, critérios, imagens, duplicar (só dos cursos da unidade da pessoa: veja abaixo) | ✓ | — | — |
 | Modelos e webhook do Discord | modelos de anúncio, webhook e cargo da área | ✓ | — | — |
 | Relatórios de toda a área | sem ela, só os relatórios das próprias turmas | ✓ | — | — |
 | Montar a equipe da área | incluir pessoas na área e escolher o perfil delas | ✓ | — | — |
@@ -199,7 +200,9 @@ O que cada pessoa pode fazer vem do **perfil de permissão** que ela tem em cada
 | Ver o controle do Gerador de R.O. | quem usa e quantos relatórios copiou | ✓ | — | — |
 | Gerenciar o Gerador de R.O. | bloquear, redefinir senha e excluir cadastros | — | — | — |
 
-As áreas, a Coordenação Geral e os perfis de permissão são sempre da Coordenação Geral. As regras valem no banco (não só na tela): ninguém consegue burlar pelo navegador.
+**Unidades:** para editar ou criar um curso, além de "Editar cursos" na área, a pessoa precisa ser de uma das unidades responsáveis pelo curso (a Coordenação Geral marca a unidade de cada pessoa em **Pessoas** e as unidades de cada curso em "Dados do curso"; um curso pode ter mais de uma unidade). Curso sem unidade: só a Coordenação Geral edita. Quem edita um curso pode dividi-lo com outra unidade, mas só tira a própria. Ver os cursos não depende da unidade.
+
+As áreas, as unidades, a Coordenação Geral e os perfis de permissão são sempre da Coordenação Geral. As regras valem no banco (não só na tela): ninguém consegue burlar pelo navegador.
 
 ## Segurança
 

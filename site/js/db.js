@@ -19,6 +19,8 @@ function erro(e) {
   if (/Email not confirmed/i.test(m)) return new Error('Cadastro ainda não confirmado. Peça à coordenação para desativar a confirmação por e-mail no Supabase.');
   if (/row-level security|permission denied|violates row-level/i.test(m)) return new Error('Você não tem permissão para fazer isso.');
   if (/perfis_permissao_nome_key/i.test(m)) return new Error('Já existe um perfil de permissão com esse nome.');
+  if (/cursos_unidades_unidade_id_fkey/i.test(m)) return new Error('Esta unidade está marcada em cursos. Tire a unidade desses cursos antes de excluir.');
+  if (/unidades_nome_key/i.test(m)) return new Error('Já existe uma unidade com esse nome.');
   if (/perfis_cargo_id_fkey/i.test(m)) return new Error('Este cargo está em uso. Troque o cargo dessas pessoas em Pessoas antes de excluir.');
   if (/membros_perfil_permissao_id_fkey/i.test(m)) return new Error('Este perfil está em uso por alguém da equipe. Troque o perfil dessas pessoas antes de excluir.');
   return new Error(m.replace(/^.*?ERROR:\s*/, ''));
@@ -114,7 +116,21 @@ function supabaseDB() {
     async excluirPermPerfil(id) { return ok(await (await c()).from('perfis_permissao').delete().eq('id', id)); },
 
     async cursos() { return ok(await (await c()).from('cursos').select('*').order('nome')); },
-    async salvarCurso(cu) { return ok(await (await c()).from('cursos').upsert(cu).select().single()); },
+    async salvarCurso(cu) {
+      const s = await c(), { id, criado_por, criado_em, ...d } = cu;
+      return ok(id ? await s.from('cursos').update(d).eq('id', id).select().single() : await s.from('cursos').insert(d).select().single());
+    },
+    // unidades (12_unidades.sql): quem edita cada curso
+    async unidades() { return ok(await (await c()).from('unidades').select('*').order('ordem').order('nome')); },
+    async salvarUnidade(u) {
+      const s = await c(), d = { nome: u.nome, sigla: u.sigla || '', cor: u.cor || '#2a5aa8' };
+      return ok(u.id ? await s.from('unidades').update(d).eq('id', u.id).select().single() : await s.from('unidades').insert({ ...d, ordem: u.ordem || 0 }).select().single());
+    },
+    async excluirUnidade(id) { return ok(await (await c()).from('unidades').delete().eq('id', id)); },
+    async perfisUnidades() { return ok(await (await c()).from('perfis_unidades').select('*')); },
+    async cursoUnidades() { return ok(await (await c()).from('cursos_unidades').select('*')); },
+    async definirUnidadesCurso(cid, ids) { return ok(await (await c()).rpc('curso_definir_unidades', { p_curso: cid, p_unidades: ids })); },
+    async definirUnidadesPessoa(pid, ids) { return ok(await (await c()).rpc('pessoa_definir_unidades', { p_perfil: pid, p_unidades: ids })); },
 
     async turmas(de, ate) { return ok(await (await c()).from('turmas').select('*').gte('inicio', de).lt('inicio', ate).order('inicio')); },
     async turma(id) { return ok(await (await c()).from('turmas').select('*').eq('id', id).maybeSingle()); },
@@ -369,7 +385,16 @@ function demoDB() {
   let D;
   let memoria = null; // se o navegador bloquear o localStorage, os dados ficam só na memória desta aba
   const gravar = () => { memoria = JSON.stringify(D); try { localStorage.setItem(CHAVE, memoria); } catch (_) {} };
-  const carregar = () => { let txt = null; try { txt = localStorage.getItem(CHAVE); } catch (_) {} try { D = JSON.parse(txt || memoria); } catch (_) { D = null; } if (!D || !D.perfis) { D = semente(); gravar(); } };
+  const carregar = () => { let txt = null; try { txt = localStorage.getItem(CHAVE); } catch (_) {} try { D = JSON.parse(txt || memoria); } catch (_) { D = null; } if (!D || !D.perfis) { D = semente(); gravar(); } if (!D.unidades) { semUnidades(); gravar(); } };
+  // unidades (12_unidades.sql): Interceptor, ASU, GTM e SWAT; Juliana Bloom é da Interceptor
+  function semUnidades() {
+    const u = [['Interceptor', 'INT', '#b87a0a'], ['ASU', 'ASU', '#2a5aa8'], ['GTM', 'GTM', '#3c7a4a'], ['SWAT', 'SWAT', '#7a2a2a']].map(([nome, sigla, cor], k) => ({ id: uuid(), nome, sigla, cor, ordem: k + 1 }));
+    const U = Object.fromEntries(u.map(x => [x.nome, x.id])), cur = (ini) => (D.cursos.find(c => c.nome.startsWith(ini)) || {}).id;
+    D.unidades = u;
+    D.perfis_unidades = D.perfis.filter(p => p.usuario === 'bloom').map(p => ({ perfil_id: p.id, unidade_id: U.Interceptor }));
+    D.cursos_unidades = [[cur('Curso de Acompanhamento'), U.Interceptor], [cur('Modulação'), U.Interceptor], [cur('Modulação'), U.GTM], [cur('Pilotagem'), U.GTM]]
+      .filter(([c]) => c).map(([curso_id, unidade_id]) => ({ curso_id, unidade_id }));
+  }
   carregar();
   window.__bpeImagemDemo = (u) => (D.imagens || {})[String(u).slice(9)] || '';
   const espera = (v) => new Promise(r => setTimeout(() => r(JSON.parse(JSON.stringify(v === undefined ? null : v))), 120));
@@ -423,7 +448,11 @@ function demoDB() {
     .sort((a, b) => a.k - b.k);
   const alunoDaAula = (token, chave) => { const t = D.turmas.find(x => x.token === token); const i = t && D.inscricoes.find(x => x.turma_id === t.id && x.chave === chave); if (!i) throw new Error('Acesso de aluno inválido. Use o link pessoal que o instrutor passou.'); return [t, i]; };
   const protege = (i) => { if (!i.presente) { i.conteudo_liberado = false; i.prova_liberada = false; } };
-  const gereCurso = (cid) => gere(areaCurso(cid));
+  const minhasU = () => (eu() ? D.perfis_unidades.filter(x => x.perfil_id === D.eu).map(x => x.unidade_id) : []);
+  const unidadesCurso = (cid) => D.cursos_unidades.filter(x => x.curso_id === cid).map(x => x.unidade_id);
+  // editar um curso: Coordenação, ou quem edita cursos na área e é de uma das unidades do curso
+  const gereCurso = (cid) => { if (coord()) return true; const c = D.cursos.find(x => x.id === cid); if (!c || !gere(c.area_id)) return false;
+    const un = unidadesCurso(cid); return un.some(u => minhasU().includes(u)) || (!un.length && c.criado_por === D.eu); };
   const copia = (x) => (x ? JSON.parse(JSON.stringify(x)) : null);
   const versao = (tipo, cid, antes, depois) => {
     const a = copia(antes), d = copia(depois);
@@ -539,7 +568,35 @@ function demoDB() {
       D.perfis = D.perfis.filter(x => x.id !== id); D.membros = D.membros.filter(m => m.perfil_id !== id); return { ok: true };
     }),
     cursos: () => op(() => (eu() ? D.cursos : [])),
-    salvarCurso: (c) => op(() => { exige(gere(c.area_id)); if (c.id) { const at = D.cursos.find(x => x.id === c.id); const antes = copia(at); Object.assign(at, c); versao('CURSO', at.id, antes, at); return c; } const n = { id: uuid(), ativo: true, ...c }; D.cursos.push(n); return n; }),
+    salvarCurso: (c) => op(() => { exige(gere(c.area_id) && (c.id ? gereCurso(c.id) : coord() || minhasU().length > 0)); if (c.id) { const at = D.cursos.find(x => x.id === c.id); const antes = copia(at); Object.assign(at, c); versao('CURSO', at.id, antes, at); return c; } const n = { id: uuid(), ativo: true, ...c, criado_por: D.eu }; D.cursos.push(n); return n; }),
+    unidades: () => op(() => (eu() ? D.unidades.slice().sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome)) : [])),
+    salvarUnidade: (u) => op(() => {
+      exige(coord()); const nm = String(u.nome || '').trim(); if (nm.length < 2) throw new Error('Dê um nome à unidade.');
+      if (D.unidades.some(x => x.nome.toLowerCase() === nm.toLowerCase() && x.id !== u.id)) throw new Error('Já existe uma unidade com esse nome.');
+      const d = { nome: nm, sigla: (u.sigla || '').trim(), cor: u.cor || '#2a5aa8' };
+      if (u.id) return Object.assign(D.unidades.find(x => x.id === u.id), d);
+      const n = { id: uuid(), ordem: D.unidades.length + 1, ...d }; D.unidades.push(n); return n;
+    }),
+    excluirUnidade: (id) => op(() => {
+      exige(coord()); if (D.cursos_unidades.some(x => x.unidade_id === id)) throw new Error('Esta unidade está marcada em cursos. Tire a unidade desses cursos antes de excluir.');
+      D.unidades = D.unidades.filter(x => x.id !== id); D.perfis_unidades = D.perfis_unidades.filter(x => x.unidade_id !== id); return true;
+    }),
+    perfisUnidades: () => op(() => (eu() ? D.perfis_unidades : [])),
+    cursoUnidades: () => op(() => (eu() ? D.cursos_unidades : [])),
+    definirUnidadesCurso: (cid, ids) => op(() => {
+      if (!gereCurso(cid)) throw new Error('Você não edita este curso: ele é de outra unidade.');
+      const novas = [...new Set(ids)].filter(u => D.unidades.some(x => x.id === u)), atuais = unidadesCurso(cid), minhas = minhasU();
+      if (!coord()) {
+        if (atuais.some(a => !novas.includes(a) && !minhas.includes(a))) throw new Error('Você só pode tirar as suas unidades do curso. Para tirar outra unidade, fale com a Coordenação Geral.');
+        if (!novas.some(u => minhas.includes(u))) throw new Error('Mantenha pelo menos uma das suas unidades no curso (senão você deixa de editá-lo). Para passar o curso a outra unidade, fale com a Coordenação Geral.');
+      }
+      D.cursos_unidades = D.cursos_unidades.filter(x => x.curso_id !== cid).concat(novas.map(u => ({ curso_id: cid, unidade_id: u }))); return { ok: true };
+    }),
+    definirUnidadesPessoa: (pid, ids) => op(() => {
+      if (!coord()) throw new Error('Só a Coordenação Geral define a unidade das pessoas.');
+      const novas = [...new Set(ids)].filter(u => D.unidades.some(x => x.id === u));
+      D.perfis_unidades = D.perfis_unidades.filter(x => x.perfil_id !== pid).concat(novas.map(u => ({ perfil_id: pid, unidade_id: u }))); return { ok: true };
+    }),
     turmas: (de, ate) => op(() => (eu() ? D.turmas.filter(t => t.inicio >= de && t.inicio < ate).sort((a, b) => a.inicio.localeCompare(b.inicio)) : [])),
     turma: (id) => op(() => (eu() ? D.turmas.find(t => t.id === id) || null : null)),
     salvarTurma: (t) => op(() => {
@@ -583,9 +640,12 @@ function demoDB() {
     duplicarCurso: (id, area, nome, sigla) => op(() => {
       const o = D.cursos.find(x => x.id === id); const nm = String(nome || '').trim();
       if (!gere(area)) throw new Error('Você só pode criar cursos nas áreas que supervisiona.');
+      if (!coord() && !minhasU().length) throw new Error('Para criar cursos, a Coordenação Geral precisa marcar a sua unidade em Pessoas.');
       if (nm.length < 2) throw new Error('Dê um nome ao novo curso.');
       if (D.cursos.some(x => x.area_id === area && x.nome.toLowerCase() === nm.toLowerCase())) throw new Error('Já existe um curso com esse nome nesta área.');
-      const n = { ...copia(o), id: uuid(), area_id: area, nome: nm, sigla: (sigla || '').trim() || o.sigla, ativo: true }; D.cursos.push(n);
+      const n = { ...copia(o), id: uuid(), area_id: area, nome: nm, sigla: (sigla || '').trim() || o.sigla, ativo: true, criado_por: D.eu }; D.cursos.push(n);
+      let un = unidadesCurso(id).filter(u => coord() || minhasU().includes(u)); if (!un.length && !coord()) un = minhasU();
+      un.forEach(u => D.cursos_unidades.push({ curso_id: n.id, unidade_id: u }));
       ['materiais', 'questoes', 'criterios'].forEach(l => D[l].filter(x => x.curso_id === id).forEach(x => D[l].push({ ...copia(x), id: uuid(), curso_id: n.id })));
       return n.id;
     }),
@@ -691,7 +751,7 @@ function demoDB() {
       const n = p ? D.turmas.filter(t => t.instrutor_id === p.id).length : 0;
       if (n) throw new Error(`${p.patente} ${p.nome} já deu aula (é instrutor de ${n} turma(s)). Para não perder o histórico, use Bloquear.`);
       const r = rid || (p && p.ro_id);
-      if (p) { D.perfis = D.perfis.filter(x => x.id !== p.id); D.membros = D.membros.filter(m => m.perfil_id !== p.id); }
+      if (p) { D.perfis = D.perfis.filter(x => x.id !== p.id); D.membros = D.membros.filter(m => m.perfil_id !== p.id); D.perfis_unidades = (D.perfis_unidades || []).filter(x => x.perfil_id !== p.id); }
       if (r) { D.ro_usuarios = D.ro_usuarios.filter(x => x.id !== r); D.ro_usos = D.ro_usos.filter(x => x.usuario_id !== r); }
       return { ok: true };
     }),

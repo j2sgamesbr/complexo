@@ -85,7 +85,7 @@ const campo = (rot, input, ajuda) => el('label', { class: 'f' }, rot, input, aju
 const AJUDA_DISCORD = 'Opcional. Discord → Configurações → Avançado → ative o Modo desenvolvedor. Depois clique no seu nome e em "Copiar ID do usuário".';
 
 /* ======================================================== estado e papéis */
-const S = { eu: null, perfis: [], areas: [], cursos: [], membros: [], modelos: [], permPerfis: [] };
+const S = { eu: null, perfis: [], areas: [], cursos: [], membros: [], modelos: [], permPerfis: [], unidades: [], perfisUnidades: [], cursoUnidades: [] };
 const coord = () => !!(S.eu && S.eu.coordenador);
 // permissões: perfil de permissão da pessoa na área + ajustes individuais (extras / removidas)
 const tplDe = (id) => S.permPerfis.find(t => t.id === id);
@@ -114,11 +114,29 @@ const nomeTpl = (m) => `${(tplDe(m.perfil_permissao_id) || {}).nome || 'Sem perf
 const papelTexto = () => coord() ? 'Coordenação Geral' : [S.eu.cargo_id ? nomeCargo(S.eu) : null, ...S.membros.filter(m => m.perfil_id === S.eu.id).map(m => `${nomeTpl(m)} · ${area(m.area_id).nome}`)].filter(Boolean).join(' | ') || 'Policial';
 const linkInscricao = (t) => new URL('inscricao.html?t=' + t.token, location.href.split('#')[0]).href;
 const linkAluno = (t, i) => new URL('inscricao.html?t=' + t.token + '&a=' + i.chave, location.href.split('#')[0]).href;
+// unidades (12_unidades.sql): edita o curso quem tem "Editar cursos" na área E é de uma das unidades do curso
+const unidade = (id) => S.unidades.find(u => u.id === id);
+const unidadesDe = (pid) => S.perfisUnidades.filter(x => x.perfil_id === pid).map(x => x.unidade_id).filter(unidade);
+const minhasUnidades = () => (S.eu && S.eu.status === 'ATIVO' ? unidadesDe(S.eu.id) : []);
+const unidadesDoCurso = (cid) => S.cursoUnidades.filter(x => x.curso_id === cid).map(x => x.unidade_id).filter(unidade);
+const editaCurso = (c) => { if (!c || !S.eu) return false; if (coord()) return true; if (!temPerm('cursos.editar', c.area_id)) return false;
+  const un = unidadesDoCurso(c.id); return un.some(u => minhasUnidades().includes(u)) || (!un.length && !!c.criado_por && c.criado_por === S.eu.id); };
+const criaCurso = (a) => temPerm('cursos.editar', a) && (coord() || minhasUnidades().length > 0);
+const nomesUnidades = (ids) => ids.map(unidade).filter(Boolean).map(u => u.nome).join(', ');
+const pillsUnidades = (ids, vazio = 'Sem unidade') => el('span', { class: 'row', style: { gap: '4px', flexWrap: 'wrap' } },
+  ids.length ? ids.map(unidade).filter(Boolean).map(u => el('span', { class: 'pill p-off', title: 'Unidade ' + u.nome, text: u.nome })) : el('span', { class: 'small muted', text: vazio }));
+// por que não edito este curso? (texto para a tela)
+const porqueNaoEdito = (c) => !temPerm('cursos.editar', c.area_id) ? 'seu perfil não edita cursos nesta área'
+  : !unidadesDoCurso(c.id).length ? 'o curso ainda não tem unidade responsável: a Coordenação Geral precisa marcar'
+  : !minhasUnidades().length ? 'a Coordenação Geral ainda não marcou a sua unidade em Pessoas'
+  : `o curso é de ${nomesUnidades(unidadesDoCurso(c.id))}`;
 const conduzo = (t) => temPerm('turmas.gerir_area', areaDaTurma(t)) || ((t.instrutor_id === S.eu.id || (!!t.auxiliar_id && t.auxiliar_id === S.eu.id)) && temPerm('aula.conduzir', areaDaTurma(t)));
 
 async function carregarTudo() {
-  const [perfis, areas, cursos, membros, modelos, permPerfis] = await Promise.all([db.perfis(), db.areas(), db.cursos(), db.membros(), db.modelos(), db.permPerfis()]);
-  Object.assign(S, { perfis, areas, cursos, membros, modelos, permPerfis });
+  const vazio = () => [];
+  const [perfis, areas, cursos, membros, modelos, permPerfis, unidades, perfisUnidades, cursoUnidades] = await Promise.all([db.perfis(), db.areas(), db.cursos(), db.membros(), db.modelos(), db.permPerfis(),
+    db.unidades().catch(vazio), db.perfisUnidades().catch(vazio), db.cursoUnidades().catch(vazio)]);
+  Object.assign(S, { perfis, areas, cursos, membros, modelos, permPerfis, unidades, perfisUnidades, cursoUnidades });
   S.eu = perfis.find(p => p.id === S.eu.id) || S.eu;
 }
 
@@ -1036,7 +1054,7 @@ function revisaoCurso(c, d) {
       el('li', {}, `Nota mínima `, el('b', { text: fmtNota(c.nota_minima ?? 7) }), c.mostrar_nota ? ' · o aluno vê a própria nota' : ' · o aluno não verá a nota')),
     ok ? el('div', { class: 'note n-ok' }, el('b', { text: 'Nada a corrigir' }), el('span', { text: 'Nenhum problema encontrado automaticamente. Leia o material e as questões com calma mesmo assim.' }))
       : el('div', { class: 'stack', style: { gap: '8px' } }, av.map(([n, t, aba]) => el('a', { class: 'note ' + ICO_N[n][0] + ' previa-av', href: ir(aba) }, el('b', { text: ICO_N[n][1] }), el('span', { text: t })))),
-    temPerm('cursos.editar', c.area_id) ? el('p', { class: 'small muted', text: 'Clique em um aviso para abrir o item no editor.' }) : null);
+    editaCurso(c) ? el('p', { class: 'small muted', text: 'Clique em um aviso para abrir o item no editor.' }) : null);
 }
 
 /* ----------------------------------------------- barra do editor de material */
@@ -1131,15 +1149,15 @@ function verVersao(v) {
 
 /* --------------------------------------------------------- duplicar */
 function duplicarCurso(c) {
-  const areas = S.areas.filter(a => temPerm('cursos.editar', a.id));
+  const areas = S.areas.filter(a => criaCurso(a.id));
   const nome = el('input', { type: 'text', maxlength: '80', value: `${c.nome} (cópia)` }), sigla = el('input', { type: 'text', maxlength: '10', value: c.sigla });
   const ar = el('select', {}, areas.map(a => opt(a.id, a.nome, a.id === c.area_id)));
   const err = el('div', { class: 'err' });
-  abrirSheet(el('h2', { text: 'Duplicar curso' }), el('p', { class: 'small muted', text: `Cria um curso novo com todo o material, as questões e os critérios práticos de "${c.nome}". As turmas e os resultados não são copiados.` }),
+  abrirSheet(el('h2', { text: 'Duplicar curso' }), el('p', { class: 'small muted', text: `Cria um curso novo com todo o material, as questões e os critérios práticos de "${c.nome}". As turmas e os resultados não são copiados. O curso novo fica com ${coord() ? 'as mesmas unidades do original' : 'a sua unidade'}; dá para mudar depois em "Dados do curso".` }),
     el('div', { class: 'grid2' }, campo('Nome do novo curso', nome), campo('Sigla', sigla)), campo('Área', ar), err,
     el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Duplicar', onclick: async (e) => {
       err.textContent = ''; e.target.disabled = true;
-      try { const id = await db.duplicarCurso(c.id, ar.value, nome.value.trim(), sigla.value.trim()); S.cursos = await db.cursos(); fecharSheet(); toast('Curso duplicado'); location.hash = '#/curso/' + id; }
+      try { const id = await db.duplicarCurso(c.id, ar.value, nome.value.trim(), sigla.value.trim()); [S.cursos, S.cursoUnidades] = await Promise.all([db.cursos(), db.cursoUnidades()]); fecharSheet(); toast('Curso duplicado'); location.hash = '#/curso/' + id; }
       catch (x) { err.textContent = msg(x); e.target.disabled = false; }
     } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
 }
@@ -1216,16 +1234,17 @@ window.__htmlParaTopicos = htmlParaTopicos;
 async function telaCurso(app, id, q) {
   const c = S.cursos.find(x => x.id === id);
   if (!c) { app.append(el('div', { class: 'note n-bad' }, el('b', { text: 'Curso não encontrado' }), el('a', { href: '#/cursos', text: 'Voltar' }))); return; }
-  const pode = temPerm('cursos.editar', c.area_id), aba = q.get('aba') || 'material';
+  const pode = editaCurso(c), aba = q.get('aba') || 'material';
   const [mats, qs, crs] = await Promise.all([db.materiais(c.id), db.questoes(c.id), db.criterios(c.id)]);
   const recarregar = () => rotear();
   app.append(el('div', { class: 'head' },
     el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `${area(c.area_id).nome} · conteúdo do curso` }), el('h1', {}, el('span', { class: 'dotc', style: { '--c': c.cor } }), c.nome)),
     el('div', { class: 'row' }, pode ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Dados do curso', onclick: () => editarCurso(c) }) : null,
-      S.areas.some(a => temPerm('cursos.editar', a.id)) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Duplicar curso', onclick: () => duplicarCurso(c) }) : null,
+      S.areas.some(a => criaCurso(a.id)) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Duplicar curso', onclick: () => duplicarCurso(c) }) : null,
       podeVerConteudo(c.area_id) ? el('a', { class: 'btn sm', href: linkPrevia(c.id), text: '👁 Prévia do aluno' }) : null,
       el('a', { class: 'btn ghost sm', href: '#/cursos', text: 'Cursos' }))));
-  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '14px' }, text: `Nota mínima ${fmtNota(c.nota_minima ?? 7)} · ${c.mostrar_nota ? 'o aluno vê a própria nota ao enviar' : 'o aluno não vê a nota (só a equipe)'}${pode ? '' : ' · somente leitura: quem edita é a supervisão da área ou a coordenação'}` }));
+  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '14px' }, text: `Nota mínima ${fmtNota(c.nota_minima ?? 7)} · ${c.mostrar_nota ? 'o aluno vê a própria nota ao enviar' : 'o aluno não vê a nota (só a equipe)'}${pode ? '' : ` · somente leitura: ${porqueNaoEdito(c)}`}` }));
+  app.append(el('div', { class: 'row', style: { gap: '8px', marginTop: '-8px', marginBottom: '14px' } }, el('span', { class: 'small muted', text: 'Unidades responsáveis:' }), pillsUnidades(unidadesDoCurso(c.id), 'nenhuma (só a Coordenação Geral edita)')));
   const ab = (k, t, n) => el('a', { href: `#/curso/${c.id}?aba=${k}`, 'aria-current': aba === k ? 'page' : 'false' }, t, el('span', { class: 'n', text: String(n) }));
   app.append(el('nav', { class: 'abas' }, ab('material', 'Material de estudo', mats.length), ab('questoes', 'Avaliação teórica', qs.length), ab('pratica', 'Avaliação prática', crs.length),
     pode ? el('a', { href: `#/curso/${c.id}?aba=historico`, 'aria-current': aba === 'historico' ? 'page' : 'false' }, 'Histórico') : null));
@@ -2206,33 +2225,39 @@ async function telaEditor(app) {
   if (!minhas.length) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem acesso' }), el('span', { text: 'Seu perfil não inclui editar cursos em nenhuma área.' }))); return; }
   const [mats, qs, crs] = await Promise.all([db.materiais(), db.questoes(), db.criterios()]);
   const conta = (l, cid, f) => l.filter(x => x.curso_id === cid && (!f || x[f])).length;
+  const criaveis = minhas.filter(a => criaCurso(a.id));
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Gestão' }), el('h1', { text: 'Editor de cursos' })),
-    el('button', { class: 'btn acc', type: 'button', text: '+ Novo curso', onclick: () => editarCurso({ area_id: minhas[0].id, nome: '', sigla: '', descricao: '', duracao_min: 60, vagas_padrao: 10, cor: '#2a5aa8', ativo: true, nota_minima: 7, mostrar_nota: false }) })));
-  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '16px' }, text: coord() ? 'Coordenação Geral: você edita os cursos de todas as áreas.' : `Você edita os cursos de ${minhas.map(a => a.nome).join(' e ')}.` }));
+    criaveis.length ? el('button', { class: 'btn acc', type: 'button', text: '+ Novo curso', onclick: () => editarCurso({ area_id: criaveis[0].id, nome: '', sigla: '', descricao: '', duracao_min: 60, vagas_padrao: 10, cor: '#2a5aa8', ativo: true, nota_minima: 7, mostrar_nota: false }) }) : null));
+  app.append(el('p', { class: 'small muted', style: { marginTop: '-6px', marginBottom: '16px' }, text: coord() ? 'Coordenação Geral: você edita os cursos de todas as áreas e unidades.'
+    : minhasUnidades().length ? `Você edita os cursos de ${nomesUnidades(minhasUnidades())} (áreas ${minhas.map(a => a.nome).join(' e ')}). Os cursos de outras unidades aparecem só para leitura.`
+    : 'A Coordenação Geral ainda não marcou a sua unidade em Pessoas: até lá, você só vê os cursos.' }));
   minhas.forEach(a => {
-    const lst = S.cursos.filter(c => c.area_id === a.id);
+    const lst = S.cursos.filter(c => c.area_id === a.id).sort((x, y) => editaCurso(y) - editaCurso(x));
     const tb = el('tbody');
     lst.forEach(c => {
       const ir = (aba, t) => el('a', { class: 'btn ghost sm', href: `#/curso/${c.id}?aba=${aba}`, text: t });
       const nm = conta(mats, c.id), nq = conta(qs, c.id, 'ativa'), nc = conta(crs, c.id, 'ativo');
       tb.append(el('tr', {},
         el('td', {}, el('div', { class: 'row', style: { gap: '8px', flexWrap: 'nowrap' } }, el('span', { class: 'dotc', style: { '--c': c.cor } }), el('div', {}, el('strong', { text: c.nome }), el('div', { class: 'small muted', text: `${c.sigla || '—'} · nota mínima ${fmtNota(c.nota_minima ?? 7)}${c.ativo ? '' : ' · inativo'}` })))),
+        el('td', {}, pillsUnidades(unidadesDoCurso(c.id), 'nenhuma')),
         el('td', { class: 'mono', text: String(nm) }), el('td', { class: 'mono', text: String(nq) }), el('td', { class: 'mono', text: nc ? String(nc) : '—' }),
-        el('td', {}, el('div', { class: 'row', style: { gap: '6px' } }, el('a', { class: 'btn acc sm', href: `#/curso/${c.id}?aba=material`, text: '✎ Material' }), ir('questoes', 'Teórica'), ir('pratica', 'Prática'), ir('historico', 'Histórico'), el('a', { class: 'btn ghost sm', href: linkPrevia(c.id), text: '👁 Prévia' }),
-          el('button', { class: 'btn ghost sm', type: 'button', text: 'Dados', onclick: () => editarCurso(c) })))));
+        el('td', {}, editaCurso(c) ? el('div', { class: 'row', style: { gap: '6px' } }, el('a', { class: 'btn acc sm', href: `#/curso/${c.id}?aba=material`, text: '✎ Material' }), ir('questoes', 'Teórica'), ir('pratica', 'Prática'), ir('historico', 'Histórico'), el('a', { class: 'btn ghost sm', href: linkPrevia(c.id), text: '👁 Prévia' }),
+          el('button', { class: 'btn ghost sm', type: 'button', text: 'Dados', onclick: () => editarCurso(c) }))
+          : el('div', { class: 'row', style: { gap: '6px' } }, el('a', { class: 'btn ghost sm', href: `#/curso/${c.id}?aba=material`, text: 'Ver' }), el('a', { class: 'btn ghost sm', href: linkPrevia(c.id), text: '👁 Prévia' }),
+            el('span', { class: 'small muted', text: 'Somente leitura' })))));
     });
-    if (!lst.length) tb.append(el('tr', {}, el('td', { colspan: '5', class: 'empty', text: 'Nenhum curso nesta área. Use "+ Novo curso".' })));
+    if (!lst.length) tb.append(el('tr', {}, el('td', { colspan: '6', class: 'empty', text: 'Nenhum curso nesta área. Use "+ Novo curso".' })));
     app.append(el('section', { class: 'panel stack', style: { marginBottom: '16px' } },
       el('div', { class: 'row' }, el('h2', {}, el('span', { class: 'dotc', style: { '--c': a.cor } }), a.nome), el('span', { class: 'small muted', text: a.descricao })),
-      el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Curso', 'Tópicos', 'Questões ativas', 'Critérios práticos', 'Editar'].map(h => el('th', { text: h })))), tb))));
+      el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Curso', 'Unidades', 'Tópicos', 'Questões ativas', 'Critérios práticos', 'Editar'].map(h => el('th', { text: h })))), tb))));
   });
   app.append(el('div', { class: 'note n-info' }, el('b', { text: 'Como funciona' }), el('span', { text: 'Cada curso tem material de estudo (com imagens, vídeos e importação do Word), avaliação teórica, avaliação prática e histórico de alterações. O que você salva aqui é o que o aluno recebe quando o instrutor libera na aula.' })));
 }
 /* ============================================================== cursos */
 async function telaCursos(app) {
-  const podeCriar = S.areas.filter(a => temPerm('cursos.editar', a.id));
+  const podeCriar = S.areas.filter(a => criaCurso(a.id));
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Catálogo' }), el('h1', { text: 'Cursos' })),
-    podeCriar.length ? el('button', { class: 'btn acc', type: 'button', text: '+ Novo curso', onclick: () => editarCurso({ area_id: podeCriar[0].id, nome: '', sigla: '', descricao: '', duracao_min: 60, vagas_padrao: 10, cor: '#2a5aa8', ativo: true }) }) : null));
+    podeCriar.length ? el('button', { class: 'btn acc', type: 'button', text: '+ Novo curso', onclick: () => editarCurso({ area_id: podeCriar[0].id, nome: '', sigla: '', descricao: '', duracao_min: 60, vagas_padrao: 10, cor: '#2a5aa8', ativo: true, nota_minima: 7, mostrar_nota: false }) }) : null));
   S.areas.forEach(a => {
     const lst = S.cursos.filter(c => c.area_id === a.id);
     app.append(el('section', { class: 'stack', style: { marginBottom: '22px', gap: '10px' } },
@@ -2241,12 +2266,22 @@ async function telaCursos(app) {
         el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('h3', { text: c.nome }), el('span', { class: 'pill ' + (c.ativo ? 'p-ok' : 'p-off'), text: c.ativo ? 'Ativo' : 'Inativo' })),
         el('span', { class: 'small muted', text: c.descricao || 'Sem descrição.' }),
         el('span', { class: 'sub', text: `${c.sigla ? c.sigla + ' · ' : ''}${c.duracao_min} min · ${c.vagas_padrao} vagas por turma` }),
-        el('div', { class: 'row' }, el('a', { class: 'btn sm' + (temPerm('cursos.editar', a.id) ? ' acc' : ''), href: '#/curso/' + c.id, text: temPerm('cursos.editar', a.id) ? '✎ Editar conteúdo e avaliações' : 'Ver conteúdo' }), programa(a.id) && c.ativo ? el('a', { class: 'btn ghost sm', href: '#/agenda', text: 'Ver na agenda', onclick: () => { A.curso = c.id; A.area = ''; } }) : null, temPerm('cursos.editar', a.id) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Editar', onclick: () => editarCurso(c) }) : null))))
+        pillsUnidades(unidadesDoCurso(c.id), 'Sem unidade responsável'),
+        el('div', { class: 'row' }, el('a', { class: 'btn sm' + (editaCurso(c) ? ' acc' : ''), href: '#/curso/' + c.id, text: editaCurso(c) ? '✎ Editar conteúdo e avaliações' : 'Ver conteúdo' }), programa(a.id) && c.ativo ? el('a', { class: 'btn ghost sm', href: '#/agenda', text: 'Ver na agenda', onclick: () => { A.curso = c.id; A.area = ''; } }) : null, editaCurso(c) ? el('button', { class: 'btn ghost sm', type: 'button', text: 'Editar', onclick: () => editarCurso(c) }) : null))))
         : el('div', { class: 'empty panel', text: 'Nenhum curso nesta área ainda.' })));
   });
 }
 function editarCurso(c) {
-  const areas = S.areas.filter(a => temPerm('cursos.editar', a.id));
+  const areas = S.areas.filter(a => (c.id ? temPerm('cursos.editar', a.id) : criaCurso(a.id)) || a.id === c.area_id);
+  // unidades responsáveis: Coordenação marca qualquer uma; os outros acrescentam qualquer uma, mas só tiram as suas
+  const minhas = minhasUnidades(), atuais = c.id ? unidadesDoCurso(c.id) : (coord() ? [] : minhas.slice(0, 1));
+  const cxUn = S.unidades.map(u => { const ck = el('input', { type: 'checkbox', value: u.id, checked: atuais.includes(u.id) ? 'checked' : null, disabled: !coord() && atuais.includes(u.id) && !minhas.includes(u.id) && !!c.id });
+    return [u, ck, el('label', { class: 'check', title: ck.disabled ? 'Só a Coordenação Geral tira outra unidade do curso.' : null }, ck, u.nome, minhas.includes(u.id) ? el('span', { class: 'small muted', text: ' (sua)' }) : null)]; });
+  const blocoUn = el('fieldset', { style: { border: '1px solid var(--line, rgba(128,128,128,.25))', borderRadius: '10px', padding: '10px 14px', margin: '0' } },
+    el('legend', { class: 'eyebrow', style: { padding: '0 6px' }, text: 'Unidades responsáveis (quem edita)' }),
+    S.unidades.length ? el('div', { class: 'row', style: { gap: '14px', flexWrap: 'wrap' } }, cxUn.map(([, , l]) => l)) : el('p', { class: 'small muted', text: 'Nenhuma unidade cadastrada. A Coordenação Geral cadastra em Cargos e perfis.' }),
+    el('p', { class: 'small muted', style: { margin: '6px 0 0' }, text: coord() ? 'Só quem é de uma unidade marcada (e tem "Editar cursos" na área) edita o curso. Sem unidade, só a Coordenação Geral edita. Todos da equipe continuam vendo.'
+      : 'Só quem é de uma unidade marcada edita o curso. Você pode dividir o curso com outra unidade, mas precisa manter a sua; tirar outra unidade é da Coordenação Geral.' }));
   const f = { area: el('select', {}, areas.map(a => opt(a.id, a.nome, a.id === c.area_id))), nome: el('input', { type: 'text', maxlength: '80', value: c.nome }), sigla: el('input', { type: 'text', maxlength: '10', value: c.sigla }),
     desc: el('textarea', { rows: '3', maxlength: '400' }), dur: el('input', { type: 'number', min: '10', max: '600', value: c.duracao_min }), vagas: el('input', { type: 'number', min: '1', max: '200', value: c.vagas_padrao }),
     cor: el('input', { type: 'color', value: c.cor, style: { height: '40px', width: '100%' } }), ativo: el('input', { type: 'checkbox', checked: c.ativo ? 'checked' : null }),
@@ -2255,12 +2290,15 @@ function editarCurso(c) {
   const err = el('div', { class: 'err' });
   abrirSheet(el('h2', { text: c.id ? 'Editar curso' : 'Novo curso' }),
     el('div', { class: 'grid2' }, campo('Área', f.area), campo('Nome', f.nome), campo('Sigla', f.sigla), campo('Cor na agenda', f.cor), campo('Duração padrão (min)', f.dur), campo('Vagas padrão', f.vagas), campo('Nota mínima para aprovar (0 a 10)', f.min)),
-    campo('Descrição (entra no anúncio como {descricao})', f.desc), el('label', { class: 'check' }, f.ativo, 'Ativo (aparece para programar)'), el('label', { class: 'check' }, f.ver, 'O aluno vê a própria nota ao enviar a avaliação teórica'), err,
+    blocoUn, campo('Descrição (entra no anúncio como {descricao})', f.desc), el('label', { class: 'check' }, f.ativo, 'Ativo (aparece para programar)'), el('label', { class: 'check' }, f.ver, 'O aluno vê a própria nota ao enviar a avaliação teórica'), err,
     el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Salvar curso', onclick: async () => {
       err.textContent = '';
       if (!f.nome.value.trim()) return (err.textContent = 'Dê um nome ao curso.');
+      const un = cxUn.filter(([, ck]) => ck.checked).map(([u]) => u.id), mudouUn = un.slice().sort().join() !== atuais.slice().sort().join() || !c.id;
+      if (!coord() && !un.some(u => minhas.includes(u))) return (err.textContent = `Marque a sua unidade (${nomesUnidades(minhas) || 'nenhuma: peça à Coordenação Geral para marcar a sua em Pessoas'}).`);
       try { const salvo = await db.salvarCurso({ ...(c.id ? { id: c.id } : {}), area_id: f.area.value, nome: f.nome.value.trim(), sigla: f.sigla.value.trim(), descricao: f.desc.value.trim(), duracao_min: Number(f.dur.value) || 60, vagas_padrao: Number(f.vagas.value) || 10, cor: f.cor.value, ativo: f.ativo.checked, nota_minima: Number(f.min.value) || 0, mostrar_nota: f.ver.checked });
-        S.cursos = await db.cursos(); fecharSheet(); toast(c.id ? 'Curso salvo' : 'Curso criado. Agora monte o material e as avaliações.');
+        if (mudouUn && salvo && salvo.id && (un.length || c.id)) await db.definirUnidadesCurso(salvo.id, un);
+        [S.cursos, S.cursoUnidades] = await Promise.all([db.cursos(), db.cursoUnidades()]); fecharSheet(); toast(c.id ? 'Curso salvo' : 'Curso criado. Agora monte o material e as avaliações.');
         if (!c.id && salvo && salvo.id) location.hash = `#/curso/${salvo.id}?aba=material`; else rotear(); } catch (e) { err.textContent = msg(e); }
     } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
 }
@@ -2390,17 +2428,17 @@ const equipeTexto = (x) => S.membros.filter(m => m.perfil_id === x.perfil_id).ma
 async function telaPessoas(app) {
   if (!vePessoas()) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Pessoas é da Coordenação Geral (e de quem ela der um cargo com essa permissão). A equipe de cada área de cursos fica em Equipe.' }))); return; }
   let lista = await db.pessoas();
-  const busca = el('input', { type: 'search', placeholder: 'Buscar por nome ou passaporte', value: PS.busca, style: { maxWidth: '320px' } });
+  const busca = el('input', { type: 'search', placeholder: 'Buscar por nome, passaporte ou unidade', value: PS.busca, style: { maxWidth: '320px' } });
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Gestão da plataforma' }), el('h1', { text: 'Pessoas' })), busca));
   const kpis = el('div', { class: 'kpis', style: { marginBottom: '14px' } });
   app.append(kpis, el('div', { class: 'note n-info', style: { marginBottom: '14px' } }, el('b', { text: 'Como funciona' }),
     el('span', { text: 'Todo cadastro novo (página inicial, passaporte e senha) entra como policial: BPE Central, Gerador de R.O. e Eventos. Clique em uma pessoa para mudar o acesso, dar um cargo na plataforma (Coordenação Geral, Supervisão da plataforma e os que você criar em Cargos e perfis) ou incluí-la na equipe de instrução de uma área de cursos.' })));
   const filtros = el('div', { class: 'seg', role: 'group', 'aria-label': 'Filtrar pessoas', style: { marginBottom: '12px', flexWrap: 'wrap' } });
   const tb = el('tbody');
-  app.append(filtros, el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Pessoa', 'Passaporte', 'Cargo', 'Equipe de instrução', 'Situação', 'Último acesso', ''].map(h => el('th', { text: h })))), tb)));
+  app.append(filtros, el('div', { class: 'tbl-wrap' }, el('table', {}, el('thead', {}, el('tr', {}, ['Pessoa', 'Passaporte', 'Cargo', 'Unidade', 'Equipe de instrução', 'Situação', 'Último acesso', ''].map(h => el('th', { text: h })))), tb)));
 
   const recarregar = async (abrir) => {
-    [lista, S.perfis, S.membros] = await Promise.all([db.pessoas(), db.perfis(), db.membros()]);
+    [lista, S.perfis, S.membros, S.perfisUnidades] = await Promise.all([db.pessoas(), db.perfis(), db.membros(), db.perfisUnidades().catch(() => S.perfisUnidades)]);
     S.eu = S.perfis.find(p => p.id === S.eu.id) || S.eu;
     montarBarra(); marcarNav('pessoas'); desenhar();
     if (abrir) { const x = lista.find(y => (abrir.perfil_id && y.perfil_id === abrir.perfil_id) || (abrir.ro_id && y.ro_id === abrir.ro_id)); if (x) fichaPessoa(x, lista, recarregar); else fecharSheet(); }
@@ -2416,7 +2454,7 @@ async function telaPessoas(app) {
     const f = (FILTROS.find(([k]) => k === PS.filtro) || FILTROS[0])[2];
     const ordem = { PENDENTE: 0, ATIVO: 1, BLOQUEADO: 2 };
     tb.textContent = '';
-    lista.filter(f).filter(x => !qy || [x.nome, x.passaporte, x.usuario].some(v => String(v || '').toLowerCase().includes(qy)))
+    lista.filter(f).filter(x => !qy || [x.nome, x.passaporte, x.usuario, x.perfil_id ? nomesUnidades(unidadesDe(x.perfil_id)) : ''].some(v => String(v || '').toLowerCase().includes(qy)))
       .sort((a, b) => (ordem[situacaoPessoa(a)] - ordem[situacaoPessoa(b)]) || (comCargo(b) - comCargo(a)) || a.nome.localeCompare(b.nome))
       .forEach(x => {
         const st = ST_PESSOA[situacaoPessoa(x)] || ST_PESSOA.ATIVO, eu = x.perfil_id === S.eu.id;
@@ -2426,12 +2464,13 @@ async function telaPessoas(app) {
             el('span', { class: 'sub', text: [eu ? 'você' : null, contaAntiga(x) ? `conta antiga @${x.usuario}` : null, x.ro_id && !x.perfil_id ? 'ainda não entrou depois da conta única' : null, x.reentrada_liberada ? 'aguardando nova senha' : null].filter(Boolean).join(' · ') })),
           el('td', { class: 'mono', text: x.passaporte || '—' }),
           el('td', {}, el('span', { class: 'pill ' + (x.coordenador ? 'p-warn' : x.cargo_id ? 'p-info' : 'p-off'), text: nomeCargo(x) })),
+          el('td', { class: 'small', text: x.perfil_id ? nomesUnidades(unidadesDe(x.perfil_id)) || '—' : '—' }),
           el('td', { class: 'small', text: equipeTexto(x) || '—' }),
           el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] })),
           el('td', { class: 'small', text: x.ultimo_acesso ? new Date(x.ultimo_acesso).toLocaleString('pt-BR') : '—' }),
           el('td', {}, el('button', { class: 'btn sm ghost', type: 'button', text: 'Abrir', onclick: abrir }))));
       });
-    if (!tb.children.length) tb.append(el('tr', {}, el('td', { colspan: '7', class: 'empty', text: 'Ninguém encontrado.' })));
+    if (!tb.children.length) tb.append(el('tr', {}, el('td', { colspan: '8', class: 'empty', text: 'Ninguém encontrado.' })));
   }
   busca.addEventListener('input', desenhar); desenhar();
 }
@@ -2490,6 +2529,21 @@ function fichaPessoa(x, lista, recarregar) {
       : eu ? el('p', { class: 'small muted', text: 'Ninguém muda o próprio cargo.' }) : null,
     coord() ? el('p', { class: 'small muted' }, 'Crie ou edite cargos em ', el('a', { href: '#/permissoes', text: 'Cargos e perfis' }), '.') : null);
 
+  // 2b) unidade(s) do BPE (só a Coordenação Geral marca): define de quais cursos a pessoa pode ser editora
+  const podeUn = coord() && !!x.perfil_id;
+  const minhasX = x.perfil_id ? unidadesDe(x.perfil_id) : [];
+  const blocoUnidade = secao('Unidade no BPE',
+    el('p', { class: 'small muted', text: 'Para editar ou criar um curso, a pessoa precisa de "Editar cursos" no perfil da área e ser de uma das unidades responsáveis pelo curso. Ver os cursos não depende da unidade.' }),
+    S.unidades.length ? el('div', { class: 'row', style: { gap: '14px', flexWrap: 'wrap' } }, S.unidades.map(u => {
+      const ck = el('input', { type: 'checkbox', checked: minhasX.includes(u.id) ? 'checked' : null, disabled: !podeUn });
+      ck.addEventListener('change', tenta(() => db.definirUnidadesPessoa(x.perfil_id, S.unidades.filter(v => v.id === u.id ? ck.checked : minhasX.includes(v.id)).map(v => v.id)),
+        `${x.nome}: ${ck.checked ? 'agora é da ' : 'saiu da '}${u.nome}`));
+      return el('label', { class: 'check' }, ck, u.nome);
+    })) : el('p', { class: 'small muted', text: 'Nenhuma unidade cadastrada.' }),
+    !x.perfil_id ? el('p', { class: 'small muted', text: `Liberado depois que ${x.nome} entrar uma vez pela página inicial.` })
+      : !coord() ? el('p', { class: 'small muted', text: 'Só a Coordenação Geral define a unidade.' }) : null,
+    coord() ? el('p', { class: 'small muted' }, 'Cadastre ou renomeie unidades em ', el('a', { href: '#/permissoes', text: 'Cargos e perfis' }), '.') : null);
+
   // 3) equipe de instrução (perfil por área) — mesmas regras do banco (posso_atribuir / posso_mexer_membro)
   const cabe = (a, perms) => coord() || (temPerm('equipe.gerir', a) && perms.every(k => temPerm(k, a)) && !perms.includes('equipe.gerir'));
   const possoMexer = (a) => coord() || (!!p && p.id !== S.eu.id && !p.coordenador && temPerm('equipe.gerir', a) && cabe(a, permsDe(p.id, a)));
@@ -2528,8 +2582,8 @@ function fichaPessoa(x, lista, recarregar) {
       `Excluir ${nome} (passaporte ${x.passaporte || '—'}) da plataforma? Isso não pode ser desfeito.`, 'Excluir pessoa', async () => { err.textContent = ''; try { await db.pessoaExcluir(x.perfil_id, x.ro_id); toast(`${x.nome} foi excluído da plataforma`); fecharSheet(); await recarregar(); } catch (e) { err.textContent = msg(e); } }) }))));
 
   abrirSheet(el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: `Passaporte ${x.passaporte || '—'}` }), el('h2', { style: { margin: '0' }, text: nome }),
-      el('span', { class: 'small muted', text: [nomeCargo(x), equipeTexto(x), x.discord_id ? 'Discord ✓' : null].filter(Boolean).join(' · ') })),
-    err, blocoAcesso, blocoCargo, blocoEquipe, ...extra,
+      el('span', { class: 'small muted', text: [nomeCargo(x), x.perfil_id ? nomesUnidades(unidadesDe(x.perfil_id)) : null, equipeTexto(x), x.discord_id ? 'Discord ✓' : null].filter(Boolean).join(' · ') })),
+    err, blocoAcesso, blocoCargo, blocoUnidade, blocoEquipe, ...extra,
     el('div', { class: 'row' }, el('button', { class: 'btn ghost', type: 'button', text: 'Fechar', onclick: fecharSheet })));
   $('#sheet-in').classList.add('largo');
 }
@@ -2585,7 +2639,7 @@ function personalizarMembro(p, a, m, cabe, depois) {
 /* ================================================= perfis de permissão */
 async function telaPermissoes(app) {
   if (!coord()) { app.append(el('div', { class: 'note n-warn' }, el('b', { text: 'Sem permissão' }), el('span', { text: 'Só a Coordenação Geral edita cargos e perfis.' }))); return; }
-  S.permPerfis = await db.permPerfis();
+  [S.permPerfis, S.unidades, S.perfisUnidades, S.cursoUnidades] = await Promise.all([db.permPerfis(), db.unidades().catch(() => []), db.perfisUnidades().catch(() => []), db.cursoUnidades().catch(() => [])]);
   app.append(el('div', { class: 'head' }, el('div', { class: 'stack', style: { gap: '4px' } }, el('span', { class: 'eyebrow', text: 'Coordenação Geral' }), el('h1', { text: 'Cargos e perfis' }))));
   app.append(el('div', { class: 'note n-info', style: { marginBottom: '16px' } }, el('b', { text: 'Como funciona' }),
     el('span', { text: 'Um cargo ou perfil é um pacote de permissões. O cargo da plataforma vale em tudo (pessoas, BPE Central, eventos, Gerador de R.O.). O perfil da equipe de instrução vale numa área de cursos. Quem não tem nenhum é policial. Dê cargos e perfis em Pessoas. Mudar um pacote aqui muda na hora para todos que o usam. A Coordenação Geral tem todas as permissões, sempre.' })));
@@ -2610,7 +2664,39 @@ async function telaPermissoes(app) {
         el('button', { class: 'btn acc sm', type: 'button', text: novoTxt, onclick: () => editarPermPerfil({ nome: '', descricao: '', permissoes: [], escopo }) })), grade);
   };
   app.append(bloco('PLATAFORMA', 'Cargos da plataforma', 'Valem em tudo: pessoas, BPE Central, eventos e Gerador de R.O.', '+ Novo cargo'),
-    bloco('AREA', 'Perfis da equipe de instrução', 'Valem numa área de cursos (Cursos, Academy…): agenda, aulas, cursos, anúncios e relatórios.', '+ Novo perfil'));
+    bloco('AREA', 'Perfis da equipe de instrução', 'Valem numa área de cursos (Cursos, Academy…): agenda, aulas, cursos, anúncios e relatórios.', '+ Novo perfil'),
+    blocoUnidades());
+}
+
+// unidades do BPE (12_unidades.sql): a pessoa recebe a unidade em Pessoas; o curso marca as unidades que o editam
+function blocoUnidades() {
+  const grade = el('div', { class: 'stack', style: { gap: '8px' } });
+  S.unidades.forEach(u => {
+    const pessoas = S.perfisUnidades.filter(x => x.unidade_id === u.id).length, cursos = S.cursoUnidades.filter(x => x.unidade_id === u.id).length;
+    grade.append(el('div', { class: 'panel row', style: { justifyContent: 'space-between', gap: '10px' } },
+      el('div', { class: 'stack', style: { gap: '2px' } }, el('h3', { style: { margin: '0' } }, el('span', { class: 'dotc', style: { '--c': u.cor } }), u.nome, u.sigla ? el('span', { class: 'small muted', text: ' · ' + u.sigla }) : null),
+        el('span', { class: 'small muted', text: `${pessoas} pessoa(s) · ${cursos} curso(s)` })),
+      el('div', { class: 'row', style: { gap: '6px' } }, el('button', { class: 'btn sm', type: 'button', text: 'Editar', onclick: () => editarUnidade(u) }),
+        el('button', { class: 'btn sm danger', type: 'button', text: 'Excluir', disabled: cursos > 0, title: cursos ? 'Marcada em cursos: tire a unidade desses cursos antes de excluir.' : null,
+          onclick: (ev) => confirmar(ev.target.closest('.panel'), `Excluir a unidade ${u.nome}?${pessoas ? ` ${pessoas} pessoa(s) deixam de ser dela.` : ''}`, 'Excluir', async () => {
+            try { await db.excluirUnidade(u.id); [S.unidades, S.perfisUnidades] = await Promise.all([db.unidades(), db.perfisUnidades()]); toast('Unidade excluída'); rotear(); } catch (e) { toast(msg(e)); } }) }))));
+  });
+  if (!grade.children.length) grade.append(el('p', { class: 'small muted', text: 'Nenhuma unidade ainda.' }));
+  return el('section', { class: 'stack', style: { gap: '10px', marginBottom: '26px' } },
+    el('div', { class: 'row', style: { justifyContent: 'space-between' } }, el('div', { class: 'stack', style: { gap: '2px' } }, el('h2', { style: { margin: '0' }, text: 'Unidades do BPE' }),
+      el('span', { class: 'small muted', text: 'Cada curso marca as unidades responsáveis; só quem é delas (e tem "Editar cursos") edita. Marque a unidade de cada pessoa em Pessoas.' })),
+      el('button', { class: 'btn acc sm', type: 'button', text: '+ Nova unidade', onclick: () => editarUnidade({ nome: '', sigla: '', cor: '#2a5aa8' }) })), grade);
+}
+function editarUnidade(u) {
+  const nome = el('input', { type: 'text', maxlength: '40', value: u.nome }), sigla = el('input', { type: 'text', maxlength: '10', value: u.sigla || '' }), cor = el('input', { type: 'color', value: u.cor || '#2a5aa8', style: { height: '40px', width: '100%' } });
+  const err = el('div', { class: 'err' });
+  abrirSheet(el('h2', { text: u.id ? `Editar ${u.nome}` : 'Nova unidade' }), el('div', { class: 'grid2' }, campo('Nome', nome), campo('Sigla', sigla), campo('Cor', cor)), err,
+    el('div', { class: 'row' }, el('button', { class: 'btn acc', type: 'button', text: 'Salvar', onclick: async (ev) => {
+      err.textContent = ''; if (nome.value.trim().length < 2) return (err.textContent = 'Dê um nome à unidade.');
+      ev.target.disabled = true;
+      try { await db.salvarUnidade({ ...(u.id ? { id: u.id } : {}), nome: nome.value.trim(), sigla: sigla.value.trim(), cor: cor.value, ordem: S.unidades.length + 1 }); S.unidades = await db.unidades(); fecharSheet(); toast('Unidade salva'); rotear(); }
+      catch (e) { err.textContent = msg(e); ev.target.disabled = false; }
+    } }), el('button', { class: 'btn ghost', type: 'button', text: 'Cancelar', onclick: fecharSheet })));
 }
 
 function editarPermPerfil(t) {

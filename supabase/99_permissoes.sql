@@ -32,6 +32,11 @@ grant update (status, reentrada_liberada) on public.ro_usuarios to authenticated
 revoke all on public.central_itens, public.central_secoes, public.central_config from authenticated;
 -- histórico do editor: só o próprio banco grava
 revoke insert, update, delete on public.conteudo_versoes from authenticated;
+-- unidades de pessoas e de cursos (12_unidades.sql): só pelas funções pessoa_definir_unidades e curso_definir_unidades
+do $$ begin
+  if to_regclass('public.perfis_unidades') is not null then revoke insert, update, delete on public.perfis_unidades from authenticated; end if;
+  if to_regclass('public.cursos_unidades') is not null then revoke insert, update, delete on public.cursos_unidades from authenticated; end if;
+end $$;
 
 -- funções auxiliares das regras: visitantes (anon) não chamam nenhuma
 do $$ declare f record; begin
@@ -39,7 +44,8 @@ do $$ declare f record; begin
             where n.nspname = 'public' and p.proname = any (array[
               'eu_ativo','eu_coord','minha_funcao','sou_supervisor','posso_gerir_area','posso_programar','area_do_curso','area_da_turma',
               'conduzo_turma','posso_editar_arquivo','perms_resultantes','perms_de','tenho','tenho_algum','posso_atribuir','posso_mexer_membro',
-              'perms_cargo','perms_efetivas','vejo_pessoas','so_policial','email_policial','catalogo_plataforma','usuario_disponivel'])
+              'perms_cargo','perms_efetivas','vejo_pessoas','so_policial','email_policial','catalogo_plataforma','usuario_disponivel',
+              'minhas_unidades','posso_editar_curso'])
   loop
     execute format('revoke execute on function %s from public, anon', f.sig);
     execute format('grant execute on function %s to authenticated, service_role', f.sig);

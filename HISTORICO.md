@@ -67,7 +67,8 @@ Rodar à mão no **Supabase → SQL Editor**, um arquivo de cada vez, nesta orde
 9. `09_central.sql`: BPE Central (tabelas `central_itens`, `central_secoes`, `central_config`; funções `central_conteudo` e `central_sincronizar`). O hash do token do bot é gravado à parte (comando no fim do arquivo; o valor fica em `D:\ClaudeWork\Discord BPE\bot_atendimento\segredo_plataforma.env.txt`, fora do repositório).
 10. `10_central_visibilidade.sql`: o que aparece na BPE Central (tabela `central_ocultos`, `central_gestao()` para a Coordenação Geral; `central_conteudo` passa a filtrar).
 11. `11_pessoas.sql`: conta única e gestão de pessoas (ligação `perfis.ro_id`, cargos da plataforma em `perfis.cargo_id`, `plat_entrar`/`plat_criar` novos, `pessoas_lista`, `pessoa_*`, `minha_conta_unir`). Redefine `catalogo_permissoes()` (o 05 e o 07 têm a mesma lista), `eu_ativo`, `tenho`, `tenho_algum`, `protege_perfil`, `novo_usuario` e `central_gestao`.
-12. `99_permissoes.sql`: libera as tabelas para quem está logado e, em seguida, reaplica as colunas protegidas e fecha as funções auxiliares para visitantes. **Sempre por último.**
+12. `12_unidades.sql`: unidades do BPE (`unidades`, `perfis_unidades`, `cursos_unidades`, `cursos.criado_por`), `posso_editar_curso`, `curso_definir_unidades`, `pessoa_definir_unidades`. Redefine as regras de escrita de `cursos`, `materiais`, `questoes`, `criterios`, `posso_editar_arquivo` e `duplicar_curso`.
+13. `99_permissoes.sql`: libera as tabelas para quem está logado e, em seguida, reaplica as colunas protegidas e fecha as funções auxiliares para visitantes. **Sempre por último.**
 
 Regra: **se rodar de novo qualquer arquivo anterior, rode em seguida os arquivos posteriores até o 99.** Todos podem ser rodados de novo sem perder dados.
 
@@ -178,6 +179,14 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
    - Planilhas exportadas: texto que começa com `=`, `+`, `-` ou `@` não vira fórmula no Excel.
    - Testes no modo demonstração: os 44 cenários da conta única, a página do aluno, a área do aluno, a prévia e a turma; sem erro de JavaScript.
 
+17. **Unidades nos cursos** (29/12/2026). Pedido do Jefferson: cada curso é de uma ou mais unidades (Acompanhamento da Interceptor, Motor Unit da GTM, curso da SWAT só pela SWAT); a equipe pode ver todos, mas só a unidade responsável edita. Feito:
+   - Lista de **Unidades do BPE** em Cargos e perfis (Interceptor, ASU, GTM e SWAT já criadas).
+   - **Pessoas → ficha → Unidade no BPE**: a Coordenação Geral marca a unidade de cada pessoa (pode ser mais de uma).
+   - **Dados do curso → Unidades responsáveis**: uma ou mais. Editar exige "Editar cursos" na área **e** ser de uma das unidades. Curso sem unidade: só a Coordenação. Criar curso exige ter unidade.
+   - Quem edita um curso pode dividi-lo com outra unidade, mas só tira a própria e precisa manter pelo menos uma sua.
+   - O SQL já marcou o Acompanhamento na Interceptor e a Motor Unit na GTM; os outros cursos ficaram sem unidade.
+   - Testado no modo demonstração (23 cenários de unidade, mais os 44 da conta única e as telas do aluno), sem erro de JavaScript.
+
 ## 4. Decisões que valem daqui para frente
 
 - **Eventos:**
@@ -190,6 +199,7 @@ Não há Supabase CLI no PC nem a senha do banco aqui: o SQL é sempre colado no
 - **BPE Central, o que aparece:** quem decide é a Coordenação Geral, na página da Central. O bot sempre copia tudo; ocultar não apaga nada e vale nas próximas cópias.
 - **Acesso:** uma tela só, na página inicial, com "Entrar" e "Criar cadastro" separados. Nenhuma área tem login próprio; todas mandam para a página inicial com `?volta=`.
 - **Conta única:** todo mundo entra com passaporte e senha. Cadastro novo é policial; cargos só a Coordenação Geral dá, em **Pessoas**. A equipe de cada área de cursos continua na tela **Equipe**. A senha da conta de login nunca é trocada à parte: ela é acertada a cada entrada.
+- **Unidades:** quem edita um curso é decidido pela unidade (`posso_editar_curso`), além da permissão "Editar cursos" na área. Ver continua livre para a equipe. Programar turmas e anúncios **não** dependem da unidade (só a edição do curso). Regra nova que mexa em curso: use `posso_editar_curso`, não `tenho('cursos.editar', …)`.
 - **Redefinir senha** de alguém com cargo: avise a pessoa para criar a senha nova logo, porque até lá quem usar "Criar cadastro" com aquele passaporte define a senha.
 
 - **Permissões:**
@@ -238,6 +248,7 @@ Registro histórico: no começo, as entregas chegavam como `plataforma-bpe.zip`,
 - [ ] BPE Central: manuais e viaturas ainda não têm mensagem do bot no Discord (abas vazias no site).
 - [ ] Apagar o cadastro de teste `TESTE-CLAUDE` e `TESTE-CL2` (agora em Pessoas → Excluir).
 - [x] Conta única no ar (21/12/2026): SQL rodado (`11` e `99`), conta da Coordenação unida e entrada pela página inicial abrindo o painel, conferido pelo Jefferson.
+- [ ] Unidades: rodar o `12_unidades.sql` e depois o `99`; marcar a unidade de cada pessoa da equipe de cursos em Pessoas; marcar as unidades da Modulação e Mapeamento e dos demais cursos sem unidade.
 - [ ] Avisar a equipe para unir as contas antigas (aviso no painel) ou unir em Pessoas.
 - [ ] Coordenador excluído em 21/12/2026: quando ele criar o cadastro e entrar uma vez, dar a Coordenação Geral em Pessoas.
 - [ ] Trocar aos poucos as imagens anexadas da Central por links do Imgur (ShareX).
